@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.chromabar" path="/org/gnome/shell/extensions/chromabar/">
+    <key name="desktop-style" type="s">
+      <choices>
+        <choice value="gradient"/>
+        <choice value="transparent"/>
+        <choice value="solid"/>
+      </choices>
+      <default>'gradient'</default>
+      <summary>Panel appearance when no window is fully maximized</summary>
+    </key>
+  </schema>
+</schemalist>

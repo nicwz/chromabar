@@ -1,53 +1,65 @@
-# Panel Color Matcher GNOME Shell Extension
+# Chromabar
 
-[![Downloads](https://img.shields.io/gnome-extensions/dt/panel-color-matcher@otsaloma.io)](https://extensions.gnome.org/extension/9260/panel-color-matcher/)
+A small fork of [Panel Color Matcher](https://github.com/otsaloma/panel-color-matcher)
+for GNOME 49–51 on Wayland.
 
-Panel Color Matcher is a GNOME Shell extension to dynamically change the
-top panel color to match the wallpaper or a maximized window.
+The panel matches a fully maximized window on the current workspace and the
+panel's monitor. Minimized windows and half-screen tiling do not trigger this
+style. Updates have no intentional delay or color animation; the original
+500 ms debounce is removed. Sampling still waits for rendered screen content,
+so GNOME's window animations can affect when the final color is available.
 
-## Installing
+When no window is fully maximized, choose a desktop style in the extension's
+preferences:
 
-Panel Color Matcher is available at ego:
-https://extensions.gnome.org/extension/9260/panel-color-matcher/
+- **Wallpaper gradient** (default): the sampled color mixed with 5% white or
+  black, whichever improves contrast with the automatically selected text
+  color, fading from opaque at the panel's top to transparent at its bottom.
+- **Fully transparent**: no panel background.
+- **Solid wallpaper color**: the original, unadjusted sampled color.
 
-### Developers
+Overview keeps its transparent panel and white text.
 
-To install from the source repository during development, run
+## Install
 
-```bash
+```sh
 make install
 ```
 
-Activate in the GNOME Extensions app.
+For a newly installed extension, log out and back in once so GNOME discovers it.
+Then enable **Chromabar** and disable the original **Panel Color Matcher** in
+Extensions. Preferences are available there or with:
 
-## Known Issues
+```sh
+gnome-extensions prefs chromabar@pakovm-git
+```
 
-This extension uses programmatic single-pixel screenshots to sample
-colors right below the panel. When that color is different than before,
-CSS is generated and loaded into the theme. This works, but has some
-minor problems.
+Chromabar has its own UUID and settings and does not overwrite the original.
+Other extensions that style or blur the panel may affect the result.
 
-- Dash to Dock seems to "tremble" and sometimes swap the order of
-  non-pinned open apps in the dock when the theming update is done,
-  which is when the focus window changes or a window is resized and the
-  color has changed. This is a bug in Dash to Dock, see
-  micheleg/dash-to-dock#2383 for a description and a fix.
+## Build and check
 
-- The color sampling uses more CPU than we'd like. It shouldn't be an
-  issue on any modern multi-core system, but if you have a very
-  low-power system, you might want to avoid this.
+Requires GJS, GNOME extension tools, GLib schema tools, and upstream's `oxlint`.
+No runtime dependencies were added.
 
-## Screenshots
+```sh
+make check
+make pack
+```
 
-Color from wallpaper:
-![screenshot](screenshots/screenshot-desktop.png)
+The ZIP is `chromabar@pakovm-git.shell-extension.zip`.
+`tests/windows.js` provides two colored windows for a disposable GNOME session.
+With those windows open and animations disabled, the exported `run(Main)` in
+`tests/shell.js` checks maximization, focus, minimization, workspaces, monitors,
+and the three desktop styles. It requires two monitors in the test session.
 
-Light window maximized:
-![screenshot](screenshots/screenshot-light.png)
+## Sampling limitation
 
-Dark window maximized:
-![screenshot](screenshots/screenshot-dark.png)
+Chromabar deliberately keeps upstream's two screen-pixel samples, at 25% and
+75% of the monitor width just below the panel, and its original color-selection
+and light/dark text logic. An overlapping floating window can affect the sampled
+color. Wallpaper matching also samples the visible screen, not the image file.
+Wallpaper changes are picked up on the next window/workspace update, as upstream.
 
-Any color window maximized:
-![screenshot](screenshots/screenshot-gimp.png)
-![screenshot](screenshots/screenshot-brave.png)
+Original work by Osmo Salomaa. Fork maintained by
+[pakovm-git](https://github.com/pakovm-git). Licensed under GPL-3.0; see `COPYING`.

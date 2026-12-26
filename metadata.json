@@ -1,8 +1,8 @@
 {
-  "name": "Panel Color Matcher",
-  "description": "Dynamically change the top panel color to match the wallpaper or a maximized window.",
-  "uuid": "panel-color-matcher@otsaloma.io",
+  "name": "Chromabar",
+  "description": "Wallpaper-aware panel colors. Instant maximized-window matching.",
+  "uuid": "chromabar@pakovm-git",
+  "settings-schema": "org.gnome.shell.extensions.chromabar",
   "shell-version": ["49", "50", "51"],
-  "url": "https://github.com/otsaloma/panel-color-matcher",
-  "donations": {"paypal": "otsaloma"}
+  "url": "https://github.com/pakovm-git/chromabar"
 }
