@@ -30,15 +30,13 @@ export function panelStyle(color, desktopStyle = 'solid') {
     box-shadow: none;
     border: none;
 }
-#panel * { color: ${fg}; transition-duration: 0ms; }
-#panel .workspace-dot { background-color: ${fg}; }
+#panel.chromabar-colors * { color: ${fg}; transition-duration: 0ms; }
+#panel.chromabar-colors .workspace-dot { background-color: ${fg}; }
 #panel:overview {
     background-color: transparent;
     background-gradient-direction: none;
     background-gradient-start: transparent;
     background-gradient-end: transparent;
 }
-#panel:overview * { color: white; }
-#panel:overview .workspace-dot { background-color: white; }
 `.trim();
 }

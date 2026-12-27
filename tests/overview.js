@@ -1,0 +1,63 @@
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import St from 'gi://St';
+
+// Run in a disposable GNOME session; theme fixtures represent light/dark Overview styling.
+export async function run(Main) {
+    const extension = Main.extensionManager.lookup('chromabar@pakovm-git').stateObj;
+    const delay = ms => new Promise(resolve => GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+        resolve();
+        return GLib.SOURCE_REMOVE;
+    }));
+    const descendants = actor => [actor, ...actor.get_children().flatMap(descendants)];
+    const label = descendants(Main.panel.statusArea.dateMenu).find(actor => actor instanceof St.Label);
+    const icon = descendants(Main.panel.statusArea.quickSettings).find(actor => actor instanceof St.Icon);
+    const dot = descendants(Main.panel.statusArea.activities).find(actor => actor.has_style_class_name?.('workspace-dot'));
+    if (!label || !icon || !dot) throw new Error('Expected panel text, icon and workspace dot');
+    const colors = () => [
+        ['text', label.get_theme_node().get_foreground_color().to_string()],
+        ['icon', icon.get_theme_node().get_foreground_color().to_string()],
+        ['workspace dot', dot.get_theme_node().get_background_color().to_string()],
+    ];
+    const [file, stream] = Gio.File.new_tmp('chromabar-overview-test-XXXXXX.css');
+    stream.close(null);
+    const theme = St.ThemeContext.get_for_stage(global.stage).get_theme();
+    let loaded = false;
+    const checks = [];
+    try {
+        for (const [name, foreground] of [['Light', '#222226'], ['Dark', '#fafafb']]) {
+            extension.disable();
+            if (loaded) theme.unload_stylesheet(file);
+            file.replace_contents(new TextEncoder().encode(`
+                #panel:overview .panel-button { color: ${foreground}; }
+                #panel:overview .panel-button#panelActivities .workspace-dot { background-color: ${foreground}; }
+            `), null, false, Gio.FileCreateFlags.NONE, null);
+            theme.load_stylesheet(file);
+            loaded = true;
+            Main.overview.show();
+            await delay(700);
+            const expected = colors();
+            Main.overview.hide();
+            await delay(700);
+            extension.enable();
+            await delay(700);
+            Main.overview.show();
+            await delay(700);
+            for (const [index, [kind, actual]] of colors().entries()) {
+                if (actual !== expected[index][1])
+                    throw new Error(`${name} Overview ${kind}: expected theme color ${expected[index][1]}, got ${actual}`);
+            }
+            if (Main.panel.get_theme_node().get_background_color().alpha !== 0)
+                throw new Error('Overview panel must stay transparent');
+            checks.push(`${name} Overview foreground and transparency`);
+            Main.overview.hide();
+            await delay(700);
+        }
+        return checks;
+    } finally {
+        Main.overview.hide();
+        if (!extension._enabled) extension.enable();
+        if (loaded) theme.unload_stylesheet(file);
+        file.delete(null);
+    }
+}

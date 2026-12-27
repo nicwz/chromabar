@@ -38,7 +38,13 @@ export default class Chromabar extends Extension {
             'unminimize', () => this._queueUpdate(), this);
         global.workspace_manager.connectObject('active-workspace-changed', () => this._queueUpdate(), this);
         Main.layoutManager.connectObject('monitors-changed', () => this._queueUpdate(), this);
-        Main.overview.connectObject('hidden', () => this._queueUpdate(), this);
+        Main.overview.connectObject(
+            'showing', () => Main.panel.remove_style_class_name('chromabar-colors'),
+            'hidden', () => {
+                Main.panel.add_style_class_name('chromabar-colors');
+                this._queueUpdate();
+            }, this);
+        if (!Main.overview.visible) Main.panel.add_style_class_name('chromabar-colors');
         for (const actor of global.get_window_actors()) {
             this._watchWindow(actor.meta_window);
             this._watchActor(actor);
@@ -60,6 +66,7 @@ export default class Chromabar extends Extension {
         if (this._stylesheetText)
             St.ThemeContext.get_for_stage(global.stage).get_theme().unload_stylesheet(this._stylesheet);
         Main.panel.remove_style_class_name('chromabar-fade');
+        Main.panel.remove_style_class_name('chromabar-colors');
         this._stylesheet.delete(null);
         this._stylesheet = this._stylesheetText = this._settings = this._color = null;
     }

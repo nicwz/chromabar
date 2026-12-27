@@ -22,7 +22,8 @@ preferences:
 - **Fully transparent**: no panel background.
 - **Solid wallpaper color**: the original, unadjusted sampled color.
 
-Overview keeps its transparent panel and white text.
+Overview keeps its transparent panel and uses the active theme's text, icon,
+and workspace-dot colors.
 
 ## Install
 
@@ -61,6 +62,8 @@ solid/gradient changes and verifies that the final screen color is matched
 after maximize, unmaximize, workspace switches, and Overview without changing focus.
 `tests/transitions.js` checks rendered intermediate pixels during color and
 solid/gradient fades in the same disposable session.
+`tests/overview.js` compares Overview text, icons, and workspace dots against
+light/dark theme fixtures with Chromabar disabled, while checking panel transparency.
 
 ## Sampling limitation
 
