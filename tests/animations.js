@@ -1,5 +1,6 @@
 import GLib from 'gi://GLib';
 import {chooseColor, panelStyle} from '../policy.js';
+import {sampleScreenColor} from './pixels.js';
 
 // Run in a disposable two-monitor GNOME session with animations enabled.
 export async function run(Main) {
@@ -12,14 +13,18 @@ export async function run(Main) {
         resolve();
         return GLib.SOURCE_REMOVE;
     }));
-    const checkColor = async (label, maximized) => {
+    const screenColor = async () => {
         const monitor = Main.layoutManager.primaryMonitor;
         const colors = await Promise.all([0.25, 0.75].map(fraction =>
-            extension._sampleColor(monitor.x + Math.floor(monitor.width * fraction),
+            sampleScreenColor(monitor.x + Math.floor(monitor.width * fraction),
                 monitor.y + Main.panel.height + 3)));
-        const expected = panelStyle(chooseColor(...colors), maximized);
+        return chooseColor(...colors);
+    };
+    let wallpaper;
+    const checkColor = async (label, maximized) => {
+        const expected = panelStyle(maximized ? {r: 20, g: 40, b: 60} : wallpaper, maximized);
         if (extension._stylesheetText !== expected)
-            throw new Error(`${label}: panel color stayed stale without a focus change`);
+            throw new Error(`${label}: got ${JSON.stringify(extension._color)}, expected ${JSON.stringify(maximized ? {r: 20, g: 40, b: 60} : wallpaper)}`);
         const node = Main.panel.get_theme_node();
         if (maximized && node.get_background_color().alpha !== 255)
             throw new Error(`${label}: GNOME renders the solid panel transparent`);
@@ -34,6 +39,10 @@ export async function run(Main) {
     try {
         Main.overview.hide();
         light.minimize();
+        dark.minimize();
+        await delay(700);
+        wallpaper = await screenColor();
+        dark.unminimize();
         dark.unmaximize();
         dark.activate(global.get_current_time());
         await delay(700);
@@ -43,7 +52,11 @@ export async function run(Main) {
         await delay(30);
         if (!extension._stylesheetText?.includes('background-gradient-direction: none'))
             throw new Error('Maximize must make the panel solid immediately');
-        await delay(670);
+        await delay(120);
+        const color = JSON.stringify(extension._color);
+        if (![JSON.stringify(wallpaper), JSON.stringify({r: 20, g: 40, b: 60})].includes(color))
+            throw new Error(`Maximize must not sample transparent animation pixels: ${color}`);
+        await delay(550);
         checks.push(await checkColor('Maximize with animations', true));
         dark.unmaximize();
         await delay(30);

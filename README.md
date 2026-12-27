@@ -40,10 +40,18 @@ Other extensions that style or blur the panel may affect the result.
 
 ## Color sampling
 
-Chromabar keeps upstream's two screen-pixel samples and its original color-selection
-and light/dark text logic, with a 100 ms settling delay. An overlapping floating
-window can affect the sampled color when another event refreshes it. There are
-no added per-window movement/resize refresh hooks and no polling.
+Chromabar samples the topmost fully maximized normal window directly, at 25%
+and 75% of the monitor width just below the panel. Floating windows cannot
+contribute their pixels, even when they cover both sample points. With no
+maximized window, it captures GNOME's rendered wallpaper independently of
+covering windows. The original color-selection and light/dark text logic remain.
+
+The selected window's redraws refresh its color at most ten times per second,
+including changes inside an application without a focus or window-state change.
+Updates coalesce without being postponed by continuous animation. There is no
+idle polling. Background, text and workspace indicators retain their 260 ms fades.
+Samples use the main client surface, excluding separate dialogs and compositor
+dimming. Menus painted into the application's own buffer remain part of its content.
 
 Live/video wallpaper tracking is outside this extension's scope. Native runtime
 checks have been run on GNOME 51; GNOME 49/50 have not been runtime-tested.
@@ -61,6 +69,14 @@ make pack
 The ZIP is `chromabar@pakovm-git.shell-extension.zip`. `make install` installs
 from the checkout. The modules in `tests/` provide native regression checks for
 a disposable GNOME session; `tests/windows.js` opens the colored window fixtures.
+`tests/sampling.js` checks floating-window isolation for maximized and wallpaper
+colors, content changes behind an overlapping window, and bounded updates during
+continuous redraws. The fixtures expose `dark` and `light` application actions
+taking a CSS color string for these checks.
+
+Workspace backgrounds sliding beneath stationary panel controls are researched
+in [the workspace transition note](docs/workspace-transitions-research.md).
+That behavior is deferred; sampling still waits for workspace switching to finish.
 
 ## Credits and license
 

@@ -3,6 +3,7 @@ import GLib from 'gi://GLib';
 import Pango from 'gi://Pango';
 import St from 'gi://St';
 import {panelStyle} from '../policy.js';
+import {sampleScreenColor} from './pixels.js';
 
 // Run in a disposable GNOME session with animations enabled.
 export async function run(Main) {
@@ -73,7 +74,7 @@ export async function run(Main) {
         const sampleDot = async () => {
             const [x, y] = dot.get_transformed_position();
             const [width, height] = dot.get_transformed_size();
-            return JSON.stringify(await extension._sampleColor(Math.floor(x + width / 2), Math.floor(y + height / 2)));
+            return JSON.stringify(await sampleScreenColor(Math.floor(x + width / 2), Math.floor(y + height / 2)));
         };
         const beforeDot = await sampleDot();
         extension._applyStyle(dark.replaceAll('rgba(255, 255, 255, 0.9)', 'rgba(0, 0, 0, 0.9)'));
@@ -109,7 +110,18 @@ export async function run(Main) {
         const pendingSamples = [];
         extension._sampleColor = () => new Promise(resolve => pendingSamples.push(resolve));
         const pending = extension._update();
+        for (let tries = 0; pendingSamples.length < 2 && tries < 20; tries++) await delay(10);
         if (pendingSamples.length !== 2) throw new Error('Expected two pending screen samples');
+        const capture = extension._captureActor;
+        const destroy = capture.destroy;
+        let destroys = 0;
+        capture.destroy = function () {
+            destroys++;
+            destroy.call(this);
+        };
+        queue.call(extension);
+        if (extension._captureActor) throw new Error('State changes must cancel the previous source capture');
+        checks.push('State changes cancel pending captures');
         const stylesheet = extension._stylesheet;
         extension.disable();
         label.ensure_style();
@@ -117,7 +129,8 @@ export async function run(Main) {
             throw new Error('Disabling must cancel text fades and restore the theme foreground');
         if (probe.clutter_text.get_color().to_string() !== originalColor)
             throw new Error('Disabling during a fade must restore the original raw text color');
-        if (stylesheet.query_exists(null) || extension._updateTimeout || extension._textFades.size || extension._windows.size)
+        if (stylesheet.query_exists(null) || extension._updateTimeout || extension._textFades.size ||
+            extension._windows.size || extension._captureActor || extension._sampling)
             throw new Error('Disabling must remove its stylesheet, timeout and tracked resources');
         checks.push('Disable cancels text fade and restores theme color');
         extension._sampleColor = sample;
@@ -125,6 +138,7 @@ export async function run(Main) {
         const nextStylesheet = extension._stylesheet;
         for (const resolve of pendingSamples) resolve({r: 12, g: 34, b: 56});
         await pending;
+        if (destroys !== 1) throw new Error(`Pending capture must be destroyed exactly once, got ${destroys}`);
         if (extension._stylesheet !== nextStylesheet || extension._color !== null)
             throw new Error('A sample from the previous enable must not modify the new instance');
         checks.push('Stale samples are ignored after disable and re-enable');

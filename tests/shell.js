@@ -1,6 +1,7 @@
 // Run in a disposable GNOME Shell with tests/windows.js open and animations off.
 import GLib from 'gi://GLib';
 import {chooseColor} from '../policy.js';
+import {sampleScreenColor} from './pixels.js';
 
 export async function run(Main) {
     const extension = Main.extensionManager.lookup('chromabar@pakovm-git').stateObj;
@@ -32,7 +33,7 @@ export async function run(Main) {
             return GLib.SOURCE_REMOVE;
         }));
         const monitor = Main.layoutManager.primaryMonitor;
-        const colors = await Promise.all([0.25, 0.75].map(fraction => extension._sampleColor(
+        const colors = await Promise.all([0.25, 0.75].map(fraction => sampleScreenColor(
             monitor.x + Math.floor(monitor.width * fraction), monitor.y + Main.panel.height + 3)));
         return `background-color: rgb(${Object.values(chooseColor(...colors)).join(', ')})`;
     };
@@ -42,6 +43,8 @@ export async function run(Main) {
     try {
         light.unmaximize();
         dark.unmaximize();
+        light.move_to_monitor(Main.layoutManager.primaryIndex);
+        dark.move_to_monitor(Main.layoutManager.primaryIndex);
         await wait(() => css('background-gradient-direction: vertical'), 'Initial desktop style');
         const start = GLib.get_monotonic_time();
         dark.maximize();

@@ -1,8 +1,10 @@
 // -*- coding: utf-8-unix -*-
 
 import Clutter from 'gi://Clutter';
+import Cogl from 'gi://Cogl';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import GObject from 'gi://GObject';
 import Meta from 'gi://Meta';
 import Pango from 'gi://Pango';
 import Shell from 'gi://Shell';
@@ -12,11 +14,26 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import {chooseColor, panelStyle, topmostMaximized} from './policy.js';
 
+const CaptureEffect = GObject.registerClass(class ChromabarCaptureEffect extends Clutter.OffscreenEffect {
+    vfunc_paint_target(node) {
+        // Keep the offscreen render in the paint tree without showing it on the desktop.
+        const pipeline = this.get_pipeline();
+        pipeline.set_color(new Cogl.Color({red: 0, green: 0, blue: 0, alpha: 0}));
+        const target = Clutter.PipelineNode.new(pipeline);
+        target.add_rectangle(new Clutter.ActorBox({x1: 0, y1: 0, x2: 1, y2: 1}));
+        node.add_child(target);
+    }
+});
+
 export default class Chromabar extends Extension {
     enable() {
         this._revision = (this._revision ?? 0) + 1;
         this._updateTimeout = 0;
         this._themeTimeout = 0;
+        this._sampling = null;
+        this._updatePending = false;
+        this._sourceWindow = null;
+        this._captureActor = null;
         this._color = null;
         this._windows = new Set();
         this._textFades = new Set();
@@ -68,6 +85,11 @@ export default class Chromabar extends Extension {
 
     disable() {
         this._revision++;
+        this._sampling = null;
+        this._updatePending = false;
+        this._sourceWindow = null;
+        this._captureActor?.destroy();
+        this._captureActor = null;
         this._stopTextFades();
         if (this._updateTimeout) GLib.source_remove(this._updateTimeout);
         if (this._themeTimeout) GLib.source_remove(this._themeTimeout);
@@ -104,59 +126,149 @@ export default class Chromabar extends Extension {
 
     _watchActor(actor) {
         actor.disconnectObject(this);
-        actor.connectObject('transitions-completed', () => this._queueUpdate(), this);
+        actor.connectObject(
+            'transitions-completed', () => this._queueUpdate(),
+            'effects-completed', () => this._queueUpdate(),
+            'first-frame', () => this._queueUpdate(),
+            'damaged', () => {
+                if (actor.meta_window === this._sourceWindow) this._queueUpdate(true);
+            }, this);
         this._queueUpdate();
     }
 
     _hasMaximizedWindow() {
+        return Boolean(this._maximizedWindow());
+    }
+
+    _maximizedWindow() {
         const workspace = global.workspace_manager.get_active_workspace();
         const windows = global.display.sort_windows_by_stacking(workspace.list_windows())
             .filter(window => window.get_window_type() === Meta.WindowType.NORMAL);
-        return Boolean(topmostMaximized(windows, workspace, Main.layoutManager.primaryIndex));
+        return topmostMaximized(windows, workspace, Main.layoutManager.primaryIndex);
     }
 
-    _queueUpdate() {
-        const revision = ++this._revision;
-        if (this._color) this._applyStyle(panelStyle(this._color, this._hasMaximizedWindow()));
-        if (this._updateTimeout) GLib.source_remove(this._updateTimeout);
+    _queueUpdate(contentOnly = false) {
+        if (!contentOnly) {
+            this._revision++;
+            this._captureActor?.destroy();
+            this._captureActor = null;
+            this._sourceWindow = this._maximizedWindow();
+            if (this._color) this._applyStyle(panelStyle(this._color, Boolean(this._sourceWindow)));
+        }
+        if (this._sampling) {
+            this._updatePending = true;
+            return;
+        }
+        if (this._updateTimeout) return;
         this._updateTimeout = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
             this._updateTimeout = 0;
-            this._update().catch(error => {
+            this._updatePending = false;
+            const revision = this._revision;
+            const pending = this._update().catch(error => {
                 if (revision === this._revision) console.error('Chromabar color sampling failed:', error);
+            }).finally(() => {
+                if (this._sampling !== pending) return;
+                this._sampling = null;
+                if (this._updatePending) this._queueUpdate(true);
             });
+            this._sampling = pending;
             return GLib.SOURCE_REMOVE;
         });
     }
 
-    async _sampleColor(x, y) {
-        // shortcut: overlaps affect screen samples; capture surfaces if that guarantee is needed.
-        const screenshot = new Shell.Screenshot();
-        const [content, scale] = await screenshot.screenshot_stage_to_content();
-        const texture = content.get_texture();
+    async _sampleColor(x, y, texture) {
         const stream = Gio.MemoryOutputStream.new_resizable();
-        const pixbuf = await Shell.Screenshot.composite_to_stream(
-            texture, x * scale, y * scale, 1, 1, scale, null, 0, 0, 1, stream);
-        const pixels = pixbuf.get_pixels();
-        stream.close(null);
-        return {r: pixels[0], g: pixels[1], b: pixels[2]};
+        try {
+            const pixbuf = await Shell.Screenshot.composite_to_stream(
+                texture, Math.floor(x), Math.floor(y), 1, 1, 1, null, 0, 0, 1, stream);
+            const pixels = pixbuf.get_pixels();
+            return {r: pixels[0], g: pixels[1], b: pixels[2]};
+        } finally {
+            stream.close(null);
+        }
+    }
+
+    async _sampleWindow(window) {
+        const actor = window.get_compositor_private();
+        if (!actor || actor.is_destroyed()) return null;
+        const content = actor.get_texture();
+        if (!content) return null;
+        const monitor = Main.layoutManager.primaryMonitor;
+        const left = monitor.x + Math.floor(monitor.width * 0.25);
+        const right = monitor.x + Math.floor(monitor.width * 0.75);
+        const bounds = window.get_buffer_rect();
+        const strip = new Clutter.Actor({width: right - left + 1, height: 1,
+            clip_to_allocation: true, color_state: global.stage.get_color_state()});
+        // Read client content without the actor's resize transforms or modal-dialog dimming.
+        strip.add_child(new Clutter.Actor({content, width: bounds.width, height: bounds.height,
+            x: bounds.x - left, y: bounds.y - monitor.y - Main.panel.height - 3,
+            color_state: actor.get_color_state()}));
+        return this._sampleActor(strip, [0, right - left], 0);
+    }
+
+    async _sampleBackground() {
+        const source = Main.layoutManager._bgManagers
+            .find(manager => manager._monitorIndex === Main.layoutManager.primaryIndex)?.backgroundActor;
+        if (!source) return null;
+        const monitor = Main.layoutManager.primaryMonitor;
+        const background = new Meta.BackgroundActor({meta_display: global.display,
+            monitor: Main.layoutManager.primaryIndex});
+        background.content.set({background: source.content.background, brightness: source.content.brightness,
+            vignette: source.content.vignette, vignette_sharpness: source.content.vignette_sharpness});
+        background.set_size(monitor.width, monitor.height);
+        return this._sampleActor(background, [0.25, 0.75].map(fraction =>
+            Math.floor(monitor.width * fraction)), Main.panel.height + 3);
+    }
+
+    async _sampleActor(source, xs, y) {
+        const monitor = Main.layoutManager.primaryMonitor;
+        // A parent in the stage color space also converts wide-gamut source pixels.
+        const actor = new Clutter.Actor({width: source.width, height: source.height,
+            x: monitor.x + 1, y: monitor.y + 1, color_state: global.stage.get_color_state()});
+        actor.add_child(source);
+        const effect = new CaptureEffect();
+        actor.add_effect(effect);
+        this._captureActor = actor;
+        let destroyed = false;
+        try {
+            const texture = await new Promise(resolve => {
+                actor.connect('destroy', () => {
+                    destroyed = true;
+                    resolve(null);
+                });
+                global.stage.connectObject('after-paint', () => {
+                    const texture = effect.get_texture();
+                    if (!texture) return;
+                    global.stage.disconnectObject(actor);
+                    resolve(texture);
+                }, actor);
+                Main.uiGroup.add_child(actor);
+            });
+            if (!texture) return null;
+            const scale = Math.ceil(actor.get_resource_scale());
+            // Clutter's offscreen target adds two logical pixels before the content.
+            return await Promise.all(xs.map(x => this._sampleColor(
+                (x + 2) * scale, (y + 2) * scale, texture)));
+        } finally {
+            if (this._captureActor === actor) this._captureActor = null;
+            if (!destroyed) actor.destroy();
+        }
     }
 
     async _update() {
         if (Main.layoutManager.primaryIndex < 0 || Main.overview.visible) return;
-        // Workspace animation clones still cover the destination's screen pixels.
+        // Workspace-transition styling is a separate experiment.
         if (Main.wm._switchInProgress) {
             this._queueUpdate();
             return;
         }
         const revision = this._revision;
-        const monitor = Main.layoutManager.primaryMonitor;
-        const y = monitor.y + Main.panel.height + 3;
-        const colors = await Promise.all([0.25, 0.75].map(fraction =>
-            this._sampleColor(monitor.x + Math.floor(monitor.width * fraction), y)));
+        const window = this._sourceWindow;
+        const colors = await (window ? this._sampleWindow(window) : this._sampleBackground());
+        if (!colors || revision !== this._revision) return;
         const color = chooseColor(...colors);
-        if (revision !== this._revision) return;
         this._color = color;
-        this._applyStyle(panelStyle(color, this._hasMaximizedWindow()));
+        this._applyStyle(panelStyle(color, Boolean(window)));
     }
 
     *_panelLabels(actor = Main.panel) {

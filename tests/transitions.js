@@ -1,5 +1,6 @@
 import GLib from 'gi://GLib';
 import {panelStyle} from '../policy.js';
+import {sampleScreenColor} from './pixels.js';
 
 // Run in a disposable GNOME session with animations enabled.
 export async function run(Main) {
@@ -15,7 +16,7 @@ export async function run(Main) {
     if (extension._updateTimeout) GLib.source_remove(extension._updateTimeout);
     extension._updateTimeout = 0;
     const monitor = Main.layoutManager.primaryMonitor;
-    const sample = async () => JSON.stringify(await extension._sampleColor(
+    const sample = async () => JSON.stringify(await sampleScreenColor(
         monitor.x + Math.floor(monitor.width * 0.4), monitor.y + Main.panel.height - 2));
     const checks = [];
     try {
