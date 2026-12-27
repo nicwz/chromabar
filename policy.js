@@ -32,7 +32,7 @@ export function panelStyle(color, desktopStyle = 'solid') {
     border: none;
 }
 #panel.chromabar-colors * { color: ${fg}; transition-duration: 0ms; }
-#panel.chromabar-colors .workspace-dot { background-color: ${fg}; }
+#panel.chromabar-colors .workspace-dot { background-color: ${fg}; transition-duration: 260ms; }
 #panel:overview {
     box-shadow: none;
     background-color: transparent;

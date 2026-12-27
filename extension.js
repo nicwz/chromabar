@@ -1,8 +1,10 @@
 // -*- coding: utf-8-unix -*-
 
+import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
+import Pango from 'gi://Pango';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 
@@ -17,6 +19,7 @@ export default class Chromabar extends Extension {
         this._updateTimeout = 0;
         this._color = null;
         this._windows = new Set();
+        this._textFades = new Set();
         this._stylesheetText = null;
         const [file, stream] = Gio.File.new_tmp('chromabar-XXXXXX.css');
         stream.close(null);
@@ -40,7 +43,10 @@ export default class Chromabar extends Extension {
         Main.layoutManager.connectObject('monitors-changed', () => this._queueUpdate(), this);
         Main.layoutManager._backgroundGroup.connectObject('child-removed', () => this._queueUpdate(), this);
         Main.overview.connectObject(
-            'showing', () => Main.panel.remove_style_class_name('chromabar-colors'),
+            'showing', () => {
+                this._stopTextFades();
+                Main.panel.remove_style_class_name('chromabar-colors');
+            },
             'hidden', () => {
                 Main.panel.add_style_class_name('chromabar-colors');
                 this._queueUpdate();
@@ -56,6 +62,7 @@ export default class Chromabar extends Extension {
     disable() {
         this._enabled = false;
         this._revision++;
+        this._stopTextFades();
         if (this._updateTimeout) GLib.source_remove(this._updateTimeout);
         this._updateTimeout = 0;
         for (const actor of global.get_window_actors()) actor.disconnectObject(this);
@@ -146,8 +153,21 @@ export default class Chromabar extends Extension {
         this._applyStyle(panelStyle(color, this._currentStyle()));
     }
 
+    *_panelLabels(actor = Main.panel) {
+        if (actor instanceof St.Label) yield actor;
+        for (const child of actor.get_children()) yield* this._panelLabels(child);
+    }
+
+    _stopTextFades() {
+        for (const text of this._textFades) text.remove_transition('color');
+    }
+
     _applyStyle(css) {
         if (css === this._stylesheetText) return;
+        const labels = [...this._panelLabels()].map(label => [label,
+            this._textFades.has(label.clutter_text) ? label.clutter_text.get_color()
+                : label.get_theme_node().get_foreground_color()]);
+        this._stopTextFades();
         const theme = St.ThemeContext.get_for_stage(global.stage).get_theme();
         const active = Main.panel.has_style_class_name('chromabar-fade');
         // Theme reloads skip animations; retain the old rule until the class changes.
@@ -162,5 +182,30 @@ export default class Chromabar extends Extension {
         if (active) Main.panel.remove_style_class_name('chromabar-fade');
         else Main.panel.add_style_class_name('chromabar-fade');
         this._stylesheetText = css;
+        if (Main.overview.visible) return;
+        for (const [label, from] of labels) {
+            label.ensure_style();
+            const to = label.get_theme_node().get_foreground_color();
+            if (from.equal(to)) continue;
+            const text = label.clutter_text;
+            const attributes = text.get_attributes();
+            const animated = attributes.copy();
+            const iterator = attributes.get_iterator();
+            const colors = [Pango.AttrType.FOREGROUND, Pango.AttrType.FOREGROUND_ALPHA]
+                .map(type => iterator.get(type)).filter(Boolean);
+            // Pango foreground attributes otherwise override the animated Clutter color.
+            animated.filter(attribute => colors.some(color => attribute.equal(color)));
+            text.set_attributes(animated);
+            text.set_color(from);
+            this._textFades.add(text);
+            text.ease_property('color', to, {
+                duration: 260,
+                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+                onStopped: () => {
+                    if (text.get_attributes().equal(animated)) text.set_attributes(attributes);
+                    this._textFades.delete(text);
+                },
+            });
+        }
     }
 }
