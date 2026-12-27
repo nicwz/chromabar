@@ -38,6 +38,7 @@ export default class Chromabar extends Extension {
             'unminimize', () => this._queueUpdate(), this);
         global.workspace_manager.connectObject('active-workspace-changed', () => this._queueUpdate(), this);
         Main.layoutManager.connectObject('monitors-changed', () => this._queueUpdate(), this);
+        Main.layoutManager._backgroundGroup.connectObject('child-removed', () => this._queueUpdate(), this);
         Main.overview.connectObject(
             'showing', () => Main.panel.remove_style_class_name('chromabar-colors'),
             'hidden', () => {
@@ -61,7 +62,7 @@ export default class Chromabar extends Extension {
         for (const window of this._windows) window.disconnectObject(this);
         this._windows.clear();
         for (const object of [global.display, global.window_manager, global.workspace_manager,
-            Main.layoutManager, Main.overview, this._settings])
+            Main.layoutManager, Main.layoutManager._backgroundGroup, Main.overview, this._settings])
             object.disconnectObject(this);
         if (this._stylesheetText)
             St.ThemeContext.get_for_stage(global.stage).get_theme().unload_stylesheet(this._stylesheet);
