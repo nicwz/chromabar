@@ -6,7 +6,8 @@ Draws its colors from its surroundings and fades into transparency, giving your
 desktop a sense of more vertical space. When a window is maximized, the panel
 turns solid to blend with it, while a subtle separator keeps the top bar distinct.
 
-![Chromabar on a GNOME desktop](https://github.com/pakovm-git/chromabar/releases/download/v1.0.0/chromabar-showcase.gif)
+<img width="498" height="354" alt="Grabación de pantalla desde 2026-12-27 18-32-39" src="https://github.com/user-attachments/assets/d880672d-5b94-434a-b29e-46ef34d97187" />
+
 
 For **GNOME 49–51 on Wayland**. No appearance settings—just enable it.
 
