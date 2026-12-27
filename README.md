@@ -5,9 +5,12 @@ for GNOME 49–51 on Wayland.
 
 The panel matches a fully maximized window on the current workspace and the
 panel's monitor. Minimized windows and half-screen tiling do not trigger this
-style. Updates have no intentional delay or color animation; the original
-500 ms debounce is removed. Sampling still waits for rendered screen content,
-so GNOME's window animations can affect when the final color is available.
+style. Solid/gradient changes apply immediately using the last sampled color,
+like [Vibe Panel's window-state updates](https://github.com/pakovm-git/vibe-panel/blob/main/extension.js).
+The original color sampler uses a 100 ms settling delay instead of 500 ms and
+refreshes after window animations and Overview close. Workspace animations are
+allowed to finish before sampling, so their temporary pixels cannot leave a
+stale color behind. There is no panel color fade animation.
 
 When no window is fully maximized, choose a desktop style in the extension's
 preferences:
@@ -52,6 +55,9 @@ The ZIP is `chromabar@pakovm-git.shell-extension.zip`.
 With those windows open and animations disabled, the exported `run(Main)` in
 `tests/shell.js` checks maximization, focus, minimization, workspaces, monitors,
 and the three desktop styles. It requires two monitors in the test session.
+With animations enabled, `run(Main)` in `tests/animations.js` checks immediate
+solid/gradient changes and verifies that the final screen color is matched
+after maximize, unmaximize, workspace switches, and Overview without changing focus.
 
 ## Sampling limitation
 

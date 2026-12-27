@@ -1,6 +1,7 @@
 // -*- coding: utf-8-unix -*-
 
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
@@ -13,7 +14,8 @@ export default class Chromabar extends Extension {
     enable() {
         this._enabled = true;
         this._revision = (this._revision ?? 0) + 1;
-        this._later = 0;
+        this._updateTimeout = 0;
+        this._color = null;
         this._windows = new Set();
         this._stylesheetText = null;
         const [file, stream] = Gio.File.new_tmp('chromabar-XXXXXX.css');
@@ -28,6 +30,7 @@ export default class Chromabar extends Extension {
             'window-left-monitor', () => this._queueUpdate(),
             'window-created', (_display, window) => this._watchWindow(window), this);
         global.window_manager.connectObject(
+            'map', (_manager, actor) => this._watchActor(actor),
             'destroy', () => this._queueUpdate(),
             'minimize', () => this._queueUpdate(),
             'size-changed', () => this._queueUpdate(),
@@ -35,24 +38,29 @@ export default class Chromabar extends Extension {
             'unminimize', () => this._queueUpdate(), this);
         global.workspace_manager.connectObject('active-workspace-changed', () => this._queueUpdate(), this);
         Main.layoutManager.connectObject('monitors-changed', () => this._queueUpdate(), this);
-        for (const actor of global.get_window_actors()) this._watchWindow(actor.meta_window);
+        Main.overview.connectObject('hidden', () => this._queueUpdate(), this);
+        for (const actor of global.get_window_actors()) {
+            this._watchWindow(actor.meta_window);
+            this._watchActor(actor);
+        }
         this._queueUpdate();
     }
 
     disable() {
         this._enabled = false;
         this._revision++;
-        if (this._later) global.compositor.get_laters().remove(this._later);
-        this._later = 0;
+        if (this._updateTimeout) GLib.source_remove(this._updateTimeout);
+        this._updateTimeout = 0;
+        for (const actor of global.get_window_actors()) actor.disconnectObject(this);
         for (const window of this._windows) window.disconnectObject(this);
         this._windows.clear();
         for (const object of [global.display, global.window_manager, global.workspace_manager,
-            Main.layoutManager, this._settings])
+            Main.layoutManager, Main.overview, this._settings])
             object.disconnectObject(this);
         if (this._stylesheetText)
             St.ThemeContext.get_for_stage(global.stage).get_theme().unload_stylesheet(this._stylesheet);
         this._stylesheet.delete(null);
-        this._stylesheet = this._stylesheetText = this._settings = null;
+        this._stylesheet = this._stylesheetText = this._settings = this._color = null;
     }
 
     _watchWindow(window) {
@@ -71,15 +79,30 @@ export default class Chromabar extends Extension {
         this._queueUpdate();
     }
 
+    _watchActor(actor) {
+        actor.disconnectObject(this);
+        actor.connectObject('transitions-completed', () => this._queueUpdate(), this);
+        this._queueUpdate();
+    }
+
+    _currentStyle() {
+        const workspace = global.workspace_manager.get_active_workspace();
+        const windows = global.display.sort_windows_by_stacking(workspace.list_windows())
+            .filter(window => window.get_window_type() === Meta.WindowType.NORMAL);
+        return topmostMaximized(windows, workspace, Main.layoutManager.primaryIndex)
+            ? 'solid' : this._settings.get_string('desktop-style');
+    }
+
     _queueUpdate() {
         this._revision++;
-        if (this._later) return;
-        this._later = global.compositor.get_laters().add(Meta.LaterType.BEFORE_REDRAW, () => {
-            this._later = 0;
+        if (this._color) this._applyStyle(panelStyle(this._color, this._currentStyle()));
+        if (this._updateTimeout) GLib.source_remove(this._updateTimeout);
+        this._updateTimeout = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
+            this._updateTimeout = 0;
             this._update().catch(error => {
                 if (this._enabled) console.error('Chromabar color sampling failed:', error);
             });
-            return false;
+            return GLib.SOURCE_REMOVE;
         });
     }
 
@@ -97,19 +120,21 @@ export default class Chromabar extends Extension {
     }
 
     async _update() {
-        if (Main.layoutManager.primaryIndex < 0) return;
+        if (Main.layoutManager.primaryIndex < 0 || Main.overview.visible) return;
+        // Workspace animation clones still cover the destination's screen pixels.
+        if (Main.wm._switchInProgress) {
+            this._queueUpdate();
+            return;
+        }
         const revision = this._revision;
-        const workspace = global.workspace_manager.get_active_workspace();
-        const windows = global.display.sort_windows_by_stacking(workspace.list_windows())
-            .filter(window => window.get_window_type() === Meta.WindowType.NORMAL);
-        const window = topmostMaximized(windows, workspace, Main.layoutManager.primaryIndex);
         const monitor = Main.layoutManager.primaryMonitor;
         const y = monitor.y + Main.panel.height + 3;
         const colors = await Promise.all([0.25, 0.75].map(fraction =>
             this._sampleColor(monitor.x + Math.floor(monitor.width * fraction), y)));
         const color = chooseColor(...colors);
         if (!this._enabled || revision !== this._revision) return;
-        this._applyStyle(panelStyle(color, window ? 'solid' : this._settings.get_string('desktop-style')));
+        this._color = color;
+        this._applyStyle(panelStyle(color, this._currentStyle()));
     }
 
     _applyStyle(css) {

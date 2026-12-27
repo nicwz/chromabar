@@ -9,7 +9,7 @@ export default class ChromabarPreferences extends ExtensionPreferences {
         const page = new Adw.PreferencesPage({title: 'Appearance', icon_name: 'preferences-desktop-wallpaper-symbolic'});
         const group = new Adw.PreferencesGroup({
             title: 'Desktop appearance',
-            description: 'Fully maximized windows on this workspace and monitor always set the panel color instantly.',
+            description: 'Fully maximized windows on this workspace and monitor make the panel solid immediately.',
         });
         const row = new Adw.ComboRow({
             title: 'Desktop style',
