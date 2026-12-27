@@ -83,6 +83,8 @@ export default class Chromabar extends Extension {
         if (this._windows.has(window)) return;
         this._windows.add(window);
         window.connectObject(
+            'position-changed', () => this._queueUpdate(),
+            'size-changed', () => this._queueUpdate(),
             'notify::maximized-horizontally', () => this._queueUpdate(),
             'notify::maximized-vertically', () => this._queueUpdate(),
             'notify::minimized', () => this._queueUpdate(),
