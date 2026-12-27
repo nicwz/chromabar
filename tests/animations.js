@@ -12,28 +12,26 @@ export async function run(Main) {
         resolve();
         return GLib.SOURCE_REMOVE;
     }));
-    const checkColor = async (label, style) => {
+    const checkColor = async (label, maximized) => {
         const monitor = Main.layoutManager.primaryMonitor;
         const colors = await Promise.all([0.25, 0.75].map(fraction =>
             extension._sampleColor(monitor.x + Math.floor(monitor.width * fraction),
                 monitor.y + Main.panel.height + 3)));
-        const expected = panelStyle(chooseColor(...colors), style);
+        const expected = panelStyle(chooseColor(...colors), maximized);
         if (extension._stylesheetText !== expected)
             throw new Error(`${label}: panel color stayed stale without a focus change`);
         const node = Main.panel.get_theme_node();
-        if (style === 'solid' && node.get_background_color().alpha !== 255)
+        if (maximized && node.get_background_color().alpha !== 255)
             throw new Error(`${label}: GNOME renders the solid panel transparent`);
         const [, start, end] = node.get_background_gradient();
-        if (style === 'gradient' && (start.alpha !== 255 || end.alpha !== 0))
+        if (!maximized && (start.alpha !== 255 || end.alpha !== 0))
             throw new Error(`${label}: GNOME must render an opaque-to-transparent gradient`);
         return label;
     };
-    const style = extension._settings.get_string('desktop-style');
     const workspace = dark.get_workspace();
     const wasMinimized = light.minimized;
     const checks = [];
     try {
-        extension._settings.set_string('desktop-style', 'gradient');
         Main.overview.hide();
         light.minimize();
         dark.unmaximize();
@@ -46,32 +44,31 @@ export async function run(Main) {
         if (!extension._stylesheetText?.includes('background-gradient-direction: none'))
             throw new Error('Maximize must make the panel solid immediately');
         await delay(670);
-        checks.push(await checkColor('Maximize with animations', 'solid'));
+        checks.push(await checkColor('Maximize with animations', true));
         dark.unmaximize();
         await delay(30);
         if (!extension._stylesheetText?.includes('background-gradient-direction: vertical'))
             throw new Error('Unmaximize must restore the gradient immediately');
         await delay(670);
-        checks.push(await checkColor('Unmaximize with animations', 'gradient'));
+        checks.push(await checkColor('Unmaximize with animations', false));
         dark.maximize();
         await delay(700);
         const empty = global.workspace_manager.append_new_workspace(false, global.get_current_time());
         empty.activate(global.get_current_time());
         await delay(700);
-        checks.push(await checkColor('Animated workspace switch', 'gradient'));
+        checks.push(await checkColor('Animated workspace switch', false));
         workspace.activate(global.get_current_time());
         await delay(700);
-        checks.push(await checkColor('Return to maximized workspace', 'solid'));
+        checks.push(await checkColor('Return to maximized workspace', true));
         Main.overview.show();
         await delay(700);
         Main.overview.hide();
         await delay(700);
-        checks.push(await checkColor('Return from Overview', 'solid'));
+        checks.push(await checkColor('Return from Overview', true));
         return checks;
     } finally {
         Main.overview.hide();
         workspace.activate(global.get_current_time());
-        extension._settings.set_string('desktop-style', style);
         if (!wasMinimized) light.unminimize();
     }
 }

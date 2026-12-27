@@ -25,12 +25,17 @@ export async function run(Main) {
     };
     const settings = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
     const animations = settings.get_boolean('enable-animations');
-    const dark = panelStyle({r: 20, g: 40, b: 60});
-    const light = panelStyle({r: 220, g: 230, b: 240});
+    const dark = panelStyle({r: 20, g: 40, b: 60}, true);
+    const light = panelStyle({r: 220, g: 230, b: 240}, true);
     const checks = [];
     Main.overview.hide();
     await delay(700);
+    const probe = new St.Label({text: 'Color cleanup check'});
+    Main.panel._leftBox.add_child(probe);
+    probe.ensure_style();
+    const originalColor = probe.clutter_text.get_color().to_string();
     const queue = extension._queueUpdate;
+    const sample = extension._sampleColor;
     extension._queueUpdate = () => {};
     if (extension._updateTimeout) GLib.source_remove(extension._updateTimeout);
     extension._updateTimeout = 0;
@@ -51,6 +56,9 @@ export async function run(Main) {
                 throw new Error(`${name}: expected interpolation, got ${before}, ${immediate}, ${middle}, ${after}`);
             checks.push(name);
         }
+        if (probe.clutter_text.get_color().to_string() !== originalColor)
+            throw new Error('Completed fades must restore the original raw text color');
+        checks.push('Completed fades restore original text properties');
         extension._applyStyle(light);
         await delay(100);
         const interrupted = color();
@@ -98,15 +106,34 @@ export async function run(Main) {
         await delay(100);
         extension._applyStyle(dark);
         await delay(70);
+        const pendingSamples = [];
+        extension._sampleColor = () => new Promise(resolve => pendingSamples.push(resolve));
+        const pending = extension._update();
+        if (pendingSamples.length !== 2) throw new Error('Expected two pending screen samples');
+        const stylesheet = extension._stylesheet;
         extension.disable();
         label.ensure_style();
         if (text.get_transition('color') || color() !== label.get_theme_node().get_foreground_color().to_string())
             throw new Error('Disabling must cancel text fades and restore the theme foreground');
+        if (probe.clutter_text.get_color().to_string() !== originalColor)
+            throw new Error('Disabling during a fade must restore the original raw text color');
+        if (stylesheet.query_exists(null) || extension._updateTimeout || extension._textFades.size || extension._windows.size)
+            throw new Error('Disabling must remove its stylesheet, timeout and tracked resources');
         checks.push('Disable cancels text fade and restores theme color');
+        extension._sampleColor = sample;
+        extension.enable();
+        const nextStylesheet = extension._stylesheet;
+        for (const resolve of pendingSamples) resolve({r: 12, g: 34, b: 56});
+        await pending;
+        if (extension._stylesheet !== nextStylesheet || extension._color !== null)
+            throw new Error('A sample from the previous enable must not modify the new instance');
+        checks.push('Stale samples are ignored after disable and re-enable');
         return checks;
     } finally {
         settings.set_boolean('enable-animations', animations);
-        if (!extension._enabled) extension.enable();
+        extension._sampleColor = sample;
+        probe.destroy();
+        if (!extension._stylesheet) extension.enable();
         extension._queueUpdate = queue;
         queue.call(extension);
     }

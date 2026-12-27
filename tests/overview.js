@@ -56,7 +56,7 @@ export async function run(Main) {
         return checks;
     } finally {
         Main.overview.hide();
-        if (!extension._enabled) extension.enable();
+        if (!extension._stylesheet) extension.enable();
         if (loaded) theme.unload_stylesheet(file);
         file.delete(null);
     }

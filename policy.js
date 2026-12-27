@@ -10,25 +10,23 @@ export function chooseColor(first, second) {
     return distance(first) > distance(second) ? first : second;
 }
 
-export function panelStyle(color, desktopStyle = 'solid') {
+export function panelStyle(color, maximized = false) {
     const darkText = 0.299 * color.r + 0.587 * color.g + 0.114 * color.b > 128;
     const fg = darkText ? 'rgba(0, 0, 0, 0.9)' : 'rgba(255, 255, 255, 0.9)';
-    const separator = darkText ? 'rgba(0, 0, 0, 0.05)' : 'rgba(255, 255, 255, 0.05)';
-    const adjusted = desktopStyle === 'gradient'
-        ? Object.fromEntries(Object.entries(color).map(([key, value]) =>
-            [key, Math.round(value * 0.95 + (darkText ? 255 : 0) * 0.05)]))
-        : color;
+    const separator = `rgb(${[color.r, color.g, color.b].map(value =>
+        Math.round(value * 0.95 + (darkText ? 0 : 255) * 0.05)).join(', ')})`;
+    const adjusted = maximized ? color : Object.fromEntries(Object.entries(color).map(([key, value]) =>
+        [key, Math.round(value * 0.95 + (darkText ? 255 : 0) * 0.05)]));
     const {r, g, b} = adjusted;
-    const bg = desktopStyle === 'transparent' ? 'transparent' : `rgb(${r}, ${g}, ${b})`;
-    const gradient = desktopStyle === 'gradient';
+    const bg = `rgb(${r}, ${g}, ${b})`;
     return `
 #panel {
-    background-color: ${gradient ? 'transparent' : bg};
-    background-gradient-direction: ${gradient ? 'vertical' : 'none'};
+    background-color: ${maximized ? bg : 'transparent'};
+    background-gradient-direction: ${maximized ? 'none' : 'vertical'};
     background-gradient-start: ${bg};
     background-gradient-end: rgba(${r}, ${g}, ${b}, 0);
     transition-duration: 260ms;
-    box-shadow: ${desktopStyle === 'solid' ? `inset 0 -0.5px 0 0 ${separator}` : 'none'};
+    box-shadow: ${maximized ? `inset 0 -0.5px 0 0 ${separator}` : 'none'};
     border: none;
 }
 #panel.chromabar-colors * { color: ${fg}; transition-duration: 0ms; }

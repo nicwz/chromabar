@@ -14,9 +14,9 @@ import {chooseColor, panelStyle, topmostMaximized} from './policy.js';
 
 export default class Chromabar extends Extension {
     enable() {
-        this._enabled = true;
         this._revision = (this._revision ?? 0) + 1;
         this._updateTimeout = 0;
+        this._themeTimeout = 0;
         this._color = null;
         this._windows = new Set();
         this._textFades = new Set();
@@ -24,8 +24,6 @@ export default class Chromabar extends Extension {
         const [file, stream] = Gio.File.new_tmp('chromabar-XXXXXX.css');
         stream.close(null);
         this._stylesheet = file;
-        this._settings = this.getSettings();
-        this._settings.connectObject('changed', () => this._queueUpdate(), this);
         global.display.connectObject(
             'notify::focus-window', () => this._queueUpdate(),
             'restacked', () => this._queueUpdate(),
@@ -41,6 +39,15 @@ export default class Chromabar extends Extension {
             'unminimize', () => this._queueUpdate(), this);
         global.workspace_manager.connectObject('active-workspace-changed', () => this._queueUpdate(), this);
         Main.layoutManager.connectObject('monitors-changed', () => this._queueUpdate(), this);
+        St.Settings.get().connectObject('notify::color-scheme', () => {
+            if (this._themeTimeout) GLib.source_remove(this._themeTimeout);
+            // GNOME's screen transition has a 250 ms delay and a 500 ms fade.
+            this._themeTimeout = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 750, () => {
+                this._themeTimeout = 0;
+                this._queueUpdate();
+                return GLib.SOURCE_REMOVE;
+            });
+        }, this);
         Main.layoutManager._backgroundGroup.connectObject('child-removed', () => this._queueUpdate(), this);
         Main.overview.connectObject(
             'showing', () => {
@@ -60,31 +67,29 @@ export default class Chromabar extends Extension {
     }
 
     disable() {
-        this._enabled = false;
         this._revision++;
         this._stopTextFades();
         if (this._updateTimeout) GLib.source_remove(this._updateTimeout);
-        this._updateTimeout = 0;
+        if (this._themeTimeout) GLib.source_remove(this._themeTimeout);
+        this._updateTimeout = this._themeTimeout = 0;
         for (const actor of global.get_window_actors()) actor.disconnectObject(this);
         for (const window of this._windows) window.disconnectObject(this);
         this._windows.clear();
         for (const object of [global.display, global.window_manager, global.workspace_manager,
-            Main.layoutManager, Main.layoutManager._backgroundGroup, Main.overview, this._settings])
+            Main.layoutManager, Main.layoutManager._backgroundGroup, Main.overview, St.Settings.get()])
             object.disconnectObject(this);
         if (this._stylesheetText)
             St.ThemeContext.get_for_stage(global.stage).get_theme().unload_stylesheet(this._stylesheet);
         Main.panel.remove_style_class_name('chromabar-fade');
         Main.panel.remove_style_class_name('chromabar-colors');
         this._stylesheet.delete(null);
-        this._stylesheet = this._stylesheetText = this._settings = this._color = null;
+        this._stylesheet = this._stylesheetText = this._color = null;
     }
 
     _watchWindow(window) {
         if (this._windows.has(window)) return;
         this._windows.add(window);
         window.connectObject(
-            'position-changed', () => this._queueUpdate(),
-            'size-changed', () => this._queueUpdate(),
             'notify::maximized-horizontally', () => this._queueUpdate(),
             'notify::maximized-vertically', () => this._queueUpdate(),
             'notify::minimized', () => this._queueUpdate(),
@@ -103,22 +108,21 @@ export default class Chromabar extends Extension {
         this._queueUpdate();
     }
 
-    _currentStyle() {
+    _hasMaximizedWindow() {
         const workspace = global.workspace_manager.get_active_workspace();
         const windows = global.display.sort_windows_by_stacking(workspace.list_windows())
             .filter(window => window.get_window_type() === Meta.WindowType.NORMAL);
-        return topmostMaximized(windows, workspace, Main.layoutManager.primaryIndex)
-            ? 'solid' : this._settings.get_string('desktop-style');
+        return Boolean(topmostMaximized(windows, workspace, Main.layoutManager.primaryIndex));
     }
 
     _queueUpdate() {
-        this._revision++;
-        if (this._color) this._applyStyle(panelStyle(this._color, this._currentStyle()));
+        const revision = ++this._revision;
+        if (this._color) this._applyStyle(panelStyle(this._color, this._hasMaximizedWindow()));
         if (this._updateTimeout) GLib.source_remove(this._updateTimeout);
         this._updateTimeout = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
             this._updateTimeout = 0;
             this._update().catch(error => {
-                if (this._enabled) console.error('Chromabar color sampling failed:', error);
+                if (revision === this._revision) console.error('Chromabar color sampling failed:', error);
             });
             return GLib.SOURCE_REMOVE;
         });
@@ -150,9 +154,9 @@ export default class Chromabar extends Extension {
         const colors = await Promise.all([0.25, 0.75].map(fraction =>
             this._sampleColor(monitor.x + Math.floor(monitor.width * fraction), y)));
         const color = chooseColor(...colors);
-        if (!this._enabled || revision !== this._revision) return;
+        if (revision !== this._revision) return;
         this._color = color;
-        this._applyStyle(panelStyle(color, this._currentStyle()));
+        this._applyStyle(panelStyle(color, this._hasMaximizedWindow()));
     }
 
     *_panelLabels(actor = Main.panel) {
@@ -198,6 +202,7 @@ export default class Chromabar extends Extension {
             // Pango foreground attributes otherwise override the animated Clutter color.
             animated.filter(attribute => colors.some(color => attribute.equal(color)));
             text.set_attributes(animated);
+            const originalColor = text.get_color();
             text.set_color(from);
             this._textFades.add(text);
             text.ease_property('color', to, {
@@ -205,6 +210,7 @@ export default class Chromabar extends Extension {
                 mode: Clutter.AnimationMode.EASE_OUT_QUAD,
                 onStopped: () => {
                     if (text.get_attributes().equal(animated)) text.set_attributes(attributes);
+                    text.set_color(originalColor);
                     this._textFades.delete(text);
                 },
             });

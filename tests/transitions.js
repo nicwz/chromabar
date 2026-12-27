@@ -19,15 +19,15 @@ export async function run(Main) {
         monitor.x + Math.floor(monitor.width * 0.4), monitor.y + Main.panel.height - 2));
     const checks = [];
     try {
-        extension._applyStyle(panelStyle({r: 160, g: 35, b: 35}, 'solid'));
+        extension._applyStyle(panelStyle({r: 160, g: 35, b: 35}, true));
         await delay(400);
-        for (const [label, style] of [
-            ['Color fade', 'solid'],
-            ['Solid to gradient', 'gradient'],
-            ['Gradient to solid', 'solid'],
+        for (const [label, maximized] of [
+            ['Color fade', true],
+            ['Solid to gradient', false],
+            ['Gradient to solid', true],
         ]) {
             const before = await sample();
-            extension._applyStyle(panelStyle({r: 35, g: 70, b: 160}, style));
+            extension._applyStyle(panelStyle({r: 35, g: 70, b: 160}, maximized));
             await delay(100);
             const middle = await sample();
             await delay(300);

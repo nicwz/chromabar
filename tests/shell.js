@@ -37,7 +37,6 @@ export async function run(Main) {
         return `background-color: rgb(${Object.values(chooseColor(...colors)).join(', ')})`;
     };
     const originalWorkspace = dark.get_workspace();
-    const style = extension._settings.get_string('desktop-style');
     Main.overview.hide();
     await wait(() => !Main.overview.visible, 'Leave Overview');
     try {
@@ -69,15 +68,8 @@ export async function run(Main) {
         await wait(() => css(darkColor), 'Return to maximized workspace');
         dark.unmaximize();
         await wait(() => css('background-gradient-direction: vertical'), 'Unmaximize restores gradient');
-        extension._settings.set_string('desktop-style', 'transparent');
-        await wait(() => css('background-color: transparent') && css('background-gradient-direction: none'),
-            'Transparent desktop style');
-        extension._settings.set_string('desktop-style', 'solid');
-        await wait(() => css('background-color: rgb(') && css('background-gradient-direction: none'),
-            'Solid wallpaper style');
         return checks;
     } finally {
-        extension._settings.set_string('desktop-style', style);
         originalWorkspace.activate(global.get_current_time());
         light.unminimize();
     }

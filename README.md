@@ -1,50 +1,56 @@
 # Chromabar
 
-A small fork of [Panel Color Matcher](https://github.com/otsaloma/panel-color-matcher)
-for GNOME 49–51 on Wayland.
+**Opinionated style for GNOME’s top bar.**
 
-The panel matches a fully maximized window on the current workspace and the
-panel's monitor. Minimized windows and half-screen tiling do not trigger this
-style. Solid/gradient changes start immediately using the last sampled color,
-like [Vibe Panel's window-state updates](https://github.com/pakovm-git/vibe-panel/blob/main/extension.js).
-The original color sampler uses a 100 ms settling delay instead of 500 ms and
-refreshes after window animations and Overview close. Workspace animations are
-allowed to finish before sampling, so their temporary pixels cannot leave a
-stale color behind. Panel backgrounds use GNOME's native 260 ms fade for state
-and color changes; text and icons update immediately.
+Draws its colors from its surroundings and fades into transparency, giving your
+desktop a sense of more vertical space. When a window is maximized, the panel
+turns solid to blend with it, while a subtle separator keeps the top bar distinct.
 
-When no window is fully maximized, choose a desktop style in the extension's
-preferences:
+![Chromabar on a GNOME desktop](https://github.com/pakovm-git/chromabar/releases/download/v1.0.0/chromabar-showcase.gif)
 
-- **Wallpaper gradient** (default): the sampled color mixed with 5% white or
-  black, whichever improves contrast with the automatically selected text
-  color, fading from opaque at the panel's top to transparent at its bottom.
-- **Fully transparent**: no panel background.
-- **Solid wallpaper color**: the original, unadjusted sampled color.
+For **GNOME 49–51 on Wayland**. No appearance settings—just enable it.
 
-Overview keeps its transparent panel and uses the active theme's text, icon,
-and workspace-dot colors.
+## How it behaves
+
+- On the desktop, the panel fades from a wallpaper-matched color to transparency,
+  with a 5% lightening or darkening to improve text contrast.
+- Fully maximized windows make the primary monitor's panel solid. Only windows
+  on the current workspace and panel monitor count; minimized, fullscreen and
+  half-tiled windows do not.
+- Colors, text and workspace indicators fade gently between states. The thin
+  inset separator keeps the panel height and window work area unchanged.
+- Overview stays transparent and uses the active theme's foreground colors.
+- Static wallpaper changes refresh automatically. Dark/light theme changes
+  request a refresh after the theme transition finishes.
 
 ## Install
 
-```sh
-make install
-```
-
-For a newly installed extension, log out and back in once so GNOME discovers it.
-Then enable **Chromabar** and disable the original **Panel Color Matcher** in
-Extensions. Preferences are available there or with:
+Download `chromabar@pakovm-git.shell-extension.zip` from the
+[latest release](https://github.com/pakovm-git/chromabar/releases/latest), then run:
 
 ```sh
-gnome-extensions prefs chromabar@pakovm-git
+gnome-extensions install --force chromabar@pakovm-git.shell-extension.zip
 ```
 
-Chromabar has its own UUID and settings and does not overwrite the original.
+Log out and back in, then enable **Chromabar** in Extensions. Disable the
+original **Panel Color Matcher** if it is installed.
+
+Chromabar has its own UUID and does not overwrite the original.
 Other extensions that style or blur the panel may affect the result.
+
+## Color sampling
+
+Chromabar keeps upstream's two screen-pixel samples and its original color-selection
+and light/dark text logic, with a 100 ms settling delay. An overlapping floating
+window can affect the sampled color when another event refreshes it. There are
+no added per-window movement/resize refresh hooks and no polling.
+
+Live/video wallpaper tracking is outside this extension's scope. Native runtime
+checks have been run on GNOME 51; GNOME 49/50 have not been runtime-tested.
 
 ## Build and check
 
-Requires GJS, GNOME extension tools, GLib schema tools, and upstream's `oxlint`.
+Requires GJS, GNOME extension tools and `oxlint`.
 No runtime dependencies were added.
 
 ```sh
@@ -52,26 +58,12 @@ make check
 make pack
 ```
 
-The ZIP is `chromabar@pakovm-git.shell-extension.zip`.
-`tests/windows.js` provides two colored windows for a disposable GNOME session.
-With those windows open and animations disabled, the exported `run(Main)` in
-`tests/shell.js` checks maximization, focus, minimization, workspaces, monitors,
-and the three desktop styles. It requires two monitors in the test session.
-With animations enabled, `run(Main)` in `tests/animations.js` checks immediate
-solid/gradient changes and verifies that the final screen color is matched
-after maximize, unmaximize, workspace switches, and Overview without changing focus.
-`tests/transitions.js` checks rendered intermediate pixels during color and
-solid/gradient fades in the same disposable session.
-`tests/overview.js` compares Overview text, icons, and workspace dots against
-light/dark theme fixtures with Chromabar disabled, while checking panel transparency.
+The ZIP is `chromabar@pakovm-git.shell-extension.zip`. `make install` installs
+from the checkout. The modules in `tests/` provide native regression checks for
+a disposable GNOME session; `tests/windows.js` opens the colored window fixtures.
 
-## Sampling limitation
+## Credits and license
 
-Chromabar deliberately keeps upstream's two screen-pixel samples, at 25% and
-75% of the monitor width just below the panel, and its original color-selection
-and light/dark text logic. An overlapping floating window can affect the sampled
-color. Wallpaper matching also samples the visible screen, not the image file.
-Wallpaper changes are picked up on the next window/workspace update, as upstream.
-
-Original work by Osmo Salomaa. Fork maintained by
-[pakovm-git](https://github.com/pakovm-git). Licensed under GPL-3.0; see `COPYING`.
+A fork of [Panel Color Matcher](https://github.com/otsaloma/panel-color-matcher)
+by Osmo Salomaa, maintained by [pakovm-git](https://github.com/pakovm-git).
+Licensed under GPL-3.0; see [COPYING](COPYING) and [AUTHORS.md](AUTHORS.md).

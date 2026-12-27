@@ -1,8 +1,11 @@
 {
   "name": "Chromabar",
-  "description": "Wallpaper-aware panel colors. Instant maximized-window matching.",
+  "description": "Chromabar: Opinionated style for GNOME’s top bar.\n\nDraws its colors from its surroundings and fades into transparency, giving your desktop a sense of more vertical space. When a window is maximized, the panel turns solid to blend with it, while a subtle separator keeps the top bar distinct.",
   "uuid": "chromabar@pakovm-git",
-  "settings-schema": "org.gnome.shell.extensions.chromabar",
-  "shell-version": ["49", "50", "51"],
+  "shell-version": [
+    "49",
+    "50",
+    "51"
+  ],
   "url": "https://github.com/pakovm-git/chromabar"
 }

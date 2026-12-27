@@ -6,7 +6,6 @@ INSTALL_DIR = ~/.local/share/gnome-shell/extensions/$(EXTENSION)
 
 check:
 	oxlint --deny-warnings *.js tests/*.js
-	glib-compile-schemas --strict --dry-run schemas
 	$(MAKE) test
 
 test:
@@ -15,18 +14,14 @@ test:
 clean:
 	rm -f $(PACK_FILE)
 
-install: schemas/gschemas.compiled
+install:
 	mkdir -p $(INSTALL_DIR)
-	cp -f extension.js policy.js prefs.js metadata.json $(INSTALL_DIR)
-	mkdir -p $(INSTALL_DIR)/schemas
-	cp -f schemas/*.xml schemas/gschemas.compiled $(INSTALL_DIR)/schemas
-
-schemas/gschemas.compiled: schemas/*.xml
-	glib-compile-schemas --strict schemas
+	cp -f extension.js policy.js metadata.json COPYING AUTHORS.md $(INSTALL_DIR)
+	rm -f $(INSTALL_DIR)/prefs.js $(INSTALL_DIR)/schemas/org.gnome.shell.extensions.chromabar.gschema.xml $(INSTALL_DIR)/schemas/gschemas.compiled
 
 pack:
 	$(MAKE) check clean
-	gnome-extensions pack --extra-source=policy.js
+	gnome-extensions pack --extra-source=policy.js --extra-source=COPYING --extra-source=AUTHORS.md
 
 run:
 	dbus-run-session gnome-shell --devkit --wayland
