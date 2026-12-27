@@ -53,9 +53,9 @@ assert(panelStyle(dark, 'transparent').includes('background-color: transparent')
 assert(panelStyle(dark, 'solid').includes('background-color: rgb(20, 40, 60)'), 'Solid desktop is unadjusted');
 assert(darkGradient.includes('#panel:overview'), 'Overview styling is preserved');
 assert(darkGradient.includes('transition-duration: 260ms'), 'Gentle background fade lasts 260 ms');
-assert(panelStyle(dark).includes('box-shadow: inset 0 -1px 0 0 rgba(255, 255, 255, 0.05)'),
+assert(panelStyle(dark).includes('box-shadow: inset 0 -0.5px 0 0 rgba(255, 255, 255, 0.05)'),
     'Dark solid panels get a 5% lighter bottom separator');
-assert(panelStyle(light).includes('box-shadow: inset 0 -1px 0 0 rgba(0, 0, 0, 0.05)'),
+assert(panelStyle(light).includes('box-shadow: inset 0 -0.5px 0 0 rgba(0, 0, 0, 0.05)'),
     'Light solid panels get a 5% darker bottom separator');
 for (const style of ['gradient', 'transparent'])
     assert(panelStyle(dark, style).split('}')[0].includes('box-shadow: none'),

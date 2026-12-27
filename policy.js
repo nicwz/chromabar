@@ -28,7 +28,7 @@ export function panelStyle(color, desktopStyle = 'solid') {
     background-gradient-start: ${bg};
     background-gradient-end: rgba(${r}, ${g}, ${b}, 0);
     transition-duration: 260ms;
-    box-shadow: ${desktopStyle === 'solid' ? `inset 0 -1px 0 0 ${separator}` : 'none'};
+    box-shadow: ${desktopStyle === 'solid' ? `inset 0 -0.5px 0 0 ${separator}` : 'none'};
     border: none;
 }
 #panel.chromabar-colors * { color: ${fg}; transition-duration: 0ms; }
