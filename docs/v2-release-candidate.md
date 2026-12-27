@@ -1,6 +1,6 @@
 # Chromabar v2 release candidate
 
-Local checkpoint: `v2.0.0-rc.1`. This candidate has not been published.
+Local checkpoint: `v2.0.0-rc.1`. Its behavior was selected for stable 2.0.0; the workspace-slide prototype is excluded. Release preparation changes the version label and gives the stable capture effect its own type name so it can load after disabling an experimental copy.
 
 - Floating windows and compositor dimming cannot affect panel colors.
 - The topmost maximized window on the panel's workspace supplies its client-surface colors. Content changes refresh automatically, capped at ten samples per second.

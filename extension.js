@@ -14,7 +14,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import {chooseColor, panelStyle, topmostMaximized} from './policy.js';
 
-const CaptureEffect = GObject.registerClass(class ChromabarCaptureEffect extends Clutter.OffscreenEffect {
+const CaptureEffect = GObject.registerClass(class ChromabarStableCaptureEffect extends Clutter.OffscreenEffect {
     vfunc_paint_target(node) {
         // Keep the offscreen render in the paint tree without showing it on the desktop.
         const pipeline = this.get_pipeline();

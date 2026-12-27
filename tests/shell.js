@@ -45,6 +45,17 @@ export async function run(Main) {
         dark.unmaximize();
         light.move_to_monitor(Main.layoutManager.primaryIndex);
         dark.move_to_monitor(Main.layoutManager.primaryIndex);
+        const monitor = Main.layoutManager.primaryMonitor;
+        const width = Math.min(500, monitor.width - 40);
+        const height = Math.min(400, monitor.height - Main.panel.height - 40);
+        for (const window of [dark, light])
+            window.move_resize_frame(false, monitor.x + 20, monitor.y + Main.panel.height + 20, width, height);
+        await wait(() => [dark, light].every(window => {
+            const rect = window.get_frame_rect();
+            return window.get_monitor() === Main.layoutManager.primaryIndex &&
+                rect.x === monitor.x + 20 && rect.y === monitor.y + Main.panel.height + 20 &&
+                rect.width === width && rect.height === height;
+        }), 'Wayland fixtures finish moving to the panel monitor');
         await wait(() => css('background-gradient-direction: vertical'), 'Initial desktop style');
         const start = GLib.get_monotonic_time();
         dark.maximize();

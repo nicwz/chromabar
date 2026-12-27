@@ -2,8 +2,7 @@
   "name": "Chromabar",
   "description": "Chromabar: Opinionated style for GNOME’s top bar.\n\nDraws its colors from its surroundings and fades into transparency, giving your desktop a sense of more vertical space. When a window is maximized, the panel turns solid to blend with it, while a subtle separator keeps the top bar distinct.",
   "uuid": "chromabar@pakovm-git",
-  "version": 2,
-  "version-name": "2.0.0-rc.1",
+  "version-name": "2.0.0",
   "shell-version": [
     "49",
     "50",

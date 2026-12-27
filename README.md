@@ -10,6 +10,8 @@ turns solid to blend with it, while a subtle separator keeps the top bar distinc
 
 For **GNOME 49–51 on Wayland**. No appearance settings—just enable it.
 
+Stable release: **2.0.0**. See [the changelog](CHANGELOG.md) for what changed.
+
 ## How it behaves
 
 - On the desktop, the panel fades from a wallpaper-matched color to transparency,
@@ -34,6 +36,8 @@ gnome-extensions install --force chromabar@pakovm-git.shell-extension.zip
 
 Log out and back in, then enable **Chromabar** in Extensions. Disable the
 original **Panel Color Matcher** if it is installed.
+Also disable **Chromabar Experimental** and **Chromabar Workspace Prototype**
+when using the stable release.
 
 Chromabar has its own UUID and does not overwrite the original.
 Other extensions that style or blur the panel may affect the result.
