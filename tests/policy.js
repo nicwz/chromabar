@@ -52,5 +52,5 @@ assert(darkGradient.includes('background-gradient-end: rgba(19, 38, 57, 0)'), 'G
 assert(panelStyle(dark, 'transparent').includes('background-color: transparent'), 'Transparent desktop');
 assert(panelStyle(dark, 'solid').includes('background-color: rgb(20, 40, 60)'), 'Solid desktop is unadjusted');
 assert(darkGradient.includes('#panel:overview'), 'Overview styling is preserved');
-assert(darkGradient.includes('transition-duration: 0ms'), 'No color animation');
+assert(darkGradient.includes('transition-duration: 260ms'), 'Gentle background fade lasts 260 ms');
 print('Window selection and all three panel styles passed');

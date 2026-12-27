@@ -59,6 +59,7 @@ export default class Chromabar extends Extension {
             object.disconnectObject(this);
         if (this._stylesheetText)
             St.ThemeContext.get_for_stage(global.stage).get_theme().unload_stylesheet(this._stylesheet);
+        Main.panel.remove_style_class_name('chromabar-fade');
         this._stylesheet.delete(null);
         this._stylesheet = this._stylesheetText = this._settings = this._color = null;
     }
@@ -140,10 +141,18 @@ export default class Chromabar extends Extension {
     _applyStyle(css) {
         if (css === this._stylesheetText) return;
         const theme = St.ThemeContext.get_for_stage(global.stage).get_theme();
-        this._stylesheet.replace_contents(new TextEncoder().encode(css), null, false,
+        const active = Main.panel.has_style_class_name('chromabar-fade');
+        // Theme reloads skip animations; retain the old rule until the class changes.
+        const next = active ? '#panel' : '#panel.chromabar-fade';
+        const previous = active ? '#panel.chromabar-fade' : '#panel';
+        const stylesheet = css.replaceAll('#panel', next) + '\n' +
+            (this._stylesheetText ?? '').replaceAll('#panel', previous);
+        this._stylesheet.replace_contents(new TextEncoder().encode(stylesheet), null, false,
             Gio.FileCreateFlags.NONE, null);
         if (this._stylesheetText) theme.unload_stylesheet(this._stylesheet);
         theme.load_stylesheet(this._stylesheet);
+        if (active) Main.panel.remove_style_class_name('chromabar-fade');
+        else Main.panel.add_style_class_name('chromabar-fade');
         this._stylesheetText = css;
     }
 }

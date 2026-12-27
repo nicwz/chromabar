@@ -5,12 +5,13 @@ for GNOME 49–51 on Wayland.
 
 The panel matches a fully maximized window on the current workspace and the
 panel's monitor. Minimized windows and half-screen tiling do not trigger this
-style. Solid/gradient changes apply immediately using the last sampled color,
+style. Solid/gradient changes start immediately using the last sampled color,
 like [Vibe Panel's window-state updates](https://github.com/pakovm-git/vibe-panel/blob/main/extension.js).
 The original color sampler uses a 100 ms settling delay instead of 500 ms and
 refreshes after window animations and Overview close. Workspace animations are
 allowed to finish before sampling, so their temporary pixels cannot leave a
-stale color behind. There is no panel color fade animation.
+stale color behind. Panel backgrounds use GNOME's native 260 ms fade for state
+and color changes; text and icons update immediately.
 
 When no window is fully maximized, choose a desktop style in the extension's
 preferences:
@@ -58,6 +59,8 @@ and the three desktop styles. It requires two monitors in the test session.
 With animations enabled, `run(Main)` in `tests/animations.js` checks immediate
 solid/gradient changes and verifies that the final screen color is matched
 after maximize, unmaximize, workspace switches, and Overview without changing focus.
+`tests/transitions.js` checks rendered intermediate pixels during color and
+solid/gradient fades in the same disposable session.
 
 ## Sampling limitation
 

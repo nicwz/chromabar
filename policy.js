@@ -26,7 +26,7 @@ export function panelStyle(color, desktopStyle = 'solid') {
     background-gradient-direction: ${gradient ? 'vertical' : 'none'};
     background-gradient-start: ${bg};
     background-gradient-end: rgba(${r}, ${g}, ${b}, 0);
-    transition-duration: 0ms;
+    transition-duration: 260ms;
     box-shadow: none;
     border: none;
 }
