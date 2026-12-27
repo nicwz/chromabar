@@ -20,6 +20,12 @@ export async function run(Main) {
         const expected = panelStyle(chooseColor(...colors), style);
         if (extension._stylesheetText !== expected)
             throw new Error(`${label}: panel color stayed stale without a focus change`);
+        const node = Main.panel.get_theme_node();
+        if (style === 'solid' && node.get_background_color().alpha !== 255)
+            throw new Error(`${label}: GNOME renders the solid panel transparent`);
+        const [, start, end] = node.get_background_gradient();
+        if (style === 'gradient' && (start.alpha !== 255 || end.alpha !== 0))
+            throw new Error(`${label}: GNOME must render an opaque-to-transparent gradient`);
         return label;
     };
     const style = extension._settings.get_string('desktop-style');
