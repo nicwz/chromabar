@@ -13,6 +13,7 @@ export function chooseColor(first, second) {
 export function panelStyle(color, desktopStyle = 'solid') {
     const darkText = 0.299 * color.r + 0.587 * color.g + 0.114 * color.b > 128;
     const fg = darkText ? 'rgba(0, 0, 0, 0.9)' : 'rgba(255, 255, 255, 0.9)';
+    const separator = darkText ? 'rgba(0, 0, 0, 0.05)' : 'rgba(255, 255, 255, 0.05)';
     const adjusted = desktopStyle === 'gradient'
         ? Object.fromEntries(Object.entries(color).map(([key, value]) =>
             [key, Math.round(value * 0.95 + (darkText ? 255 : 0) * 0.05)]))
@@ -27,12 +28,13 @@ export function panelStyle(color, desktopStyle = 'solid') {
     background-gradient-start: ${bg};
     background-gradient-end: rgba(${r}, ${g}, ${b}, 0);
     transition-duration: 260ms;
-    box-shadow: none;
+    box-shadow: ${desktopStyle === 'solid' ? `inset 0 -1px 0 0 ${separator}` : 'none'};
     border: none;
 }
 #panel.chromabar-colors * { color: ${fg}; transition-duration: 0ms; }
 #panel.chromabar-colors .workspace-dot { background-color: ${fg}; }
 #panel:overview {
+    box-shadow: none;
     background-color: transparent;
     background-gradient-direction: none;
     background-gradient-start: transparent;
