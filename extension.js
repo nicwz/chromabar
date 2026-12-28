@@ -77,10 +77,14 @@ export default class Chromabar extends Extension {
                 this._stopTextFades();
                 this._savedForeground = this._foreground;
                 this._setForeground(null);
-                this._setBackground(null);
+                this._backgroundActor.ease({opacity: 0, duration: 260,
+                    mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+            },
+            'hiding', () => {
+                this._backgroundActor.ease({opacity: 255, duration: 260,
+                    mode: Clutter.AnimationMode.EASE_OUT_QUAD});
             },
             'hidden', () => {
-                this._setBackground(this._background);
                 this._setForeground(this._savedForeground);
                 this._queueUpdate();
             }, this);

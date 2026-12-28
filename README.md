@@ -92,6 +92,8 @@ make pack
 The ZIP is `chromabar@pakovm-git.shell-extension.zip`. `make install` installs
 from the checkout. The modules in `tests/` provide native regression checks for
 a disposable GNOME session; `tests/windows.js` opens the colored window fixtures.
+`tests/overview-fade.js` checks both directions of the Overview fade, quick
+reversals and reduced motion for solid and wallpaper backgrounds.
 `tests/sampling.js` checks floating-window isolation for maximized and wallpaper
 colors, content changes behind an overlapping window, and bounded updates during
 continuous redraws. The fixtures expose `dark` and `light` application actions
