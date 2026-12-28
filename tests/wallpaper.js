@@ -51,23 +51,48 @@ export async function run(Main) {
             settings.set_string('picture-uri-dark', file.get_uri());
             const expected = `background-gradient-start: rgb(${fixture.start})`;
             const start = GLib.get_monotonic_time();
-            while (!extension._stylesheetText?.includes(expected) && GLib.get_monotonic_time() - start < 3_000_000)
+            while (!extension._background?.includes(expected) && GLib.get_monotonic_time() - start < 3_000_000)
                 await delay(50);
-            if (!extension._stylesheetText?.includes(expected))
-                throw new Error(`${fixture.name}: expected ${expected}, got ${extension._stylesheetText}`);
+            if (!extension._background?.includes(expected))
+                throw new Error(`${fixture.name}: expected ${expected}, got ${extension._background}`);
             await delay(300);
-            const [, gradientStart, gradientEnd] = Main.panel.get_theme_node().get_background_gradient();
+            const [, gradientStart, gradientEnd] = extension._backgroundActor.get_theme_node().get_background_gradient();
             if (gradientStart.alpha !== 255 || gradientEnd.alpha !== 0 ||
-                !extension._stylesheetText.includes('background-gradient-direction: vertical'))
+                !extension._background.includes('background-gradient-direction: vertical'))
                 throw new Error(`${fixture.name}: the fade to transparency must remain intact`);
             if (extension._wallpaperSamples.length !== 192)
                 throw new Error('Wallpaper analysis must cover the full 48 by 4 grid');
-            if (fixture.colors.length === 1 && extension._stylesheetText !== panelStyle(fixture.colors[0]))
+            if (fixture.colors.length === 1 && extension._background !== panelStyle(fixture.colors[0]).background)
                 throw new Error('Calm wallpapers must retain their existing full-color styling');
             if (global.display.focus_window !== focus || Main.overview.visible || extension._hasMaximizedWindow())
                 throw new Error('Wallpaper refresh must not need a focus, Overview or maximization change');
             checks.push(fixture.name);
         }
+        const client = global.get_window_actors().map(actor => actor.meta_window)
+            .find(window => window.title === 'Chromabar dark');
+        if (!client) throw new Error('Open tests/windows.js before testing the wallpaper cache');
+        for (const key of ['picture-uri', 'picture-uri-dark']) settings.set_string(key, files[3].get_uri());
+        const ready = GLib.get_monotonic_time();
+        while (!extension._background?.includes('background-gradient-start: rgb(20, 4, 20)') &&
+            GLib.get_monotonic_time() - ready < 3_000_000) await delay(50);
+        if (!extension._background?.includes('background-gradient-start: rgb(20, 4, 20)'))
+            throw new Error('Busy wallpaper must finish loading before testing its cache');
+        const background = extension._background;
+        const foreground = extension._foreground;
+        const samples = JSON.stringify(extension._wallpaperSamples);
+        client.unminimize();
+        client.maximize();
+        client.activate(global.get_current_time());
+        await delay(700);
+        if (JSON.stringify(extension._wallpaperSamples) !== samples)
+            throw new Error('Sampling a maximized window must retain the wallpaper analysis cache');
+        client.unmaximize();
+        await delay(30);
+        if (extension._background !== background || extension._foreground !== foreground)
+            throw new Error('Restore must reuse the tinted wallpaper immediately, before recapture');
+        checks.push('Tint analysis survives maximized-window sampling', 'Restore reuses the tinted wallpaper without a full-color flash');
+        await delay(700);
+        client.minimize();
         return checks;
     } finally {
         for (const [key, value] of saved) {

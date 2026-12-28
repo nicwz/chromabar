@@ -31,15 +31,14 @@ export function panelStyle(color, maximized = false, wallpaperSamples = []) {
     const tinted = maximized ? null : wallpaperTint(wallpaperSamples);
     const source = tinted ?? color;
     const darkText = isLight(source);
-    const fg = darkText ? 'rgba(0, 0, 0, 0.9)' : 'rgba(255, 255, 255, 0.9)';
+    const foreground = darkText ? 'chromabar-dark' : 'chromabar-light';
     const separator = `rgb(${[color.r, color.g, color.b].map(value =>
         Math.round(value * 0.95 + (darkText ? 0 : 255) * 0.05)).join(', ')})`;
     const adjusted = maximized || tinted ? source : Object.fromEntries(Object.entries(color).map(([key, value]) =>
         [key, Math.round(value * 0.95 + (darkText ? 255 : 0) * 0.05)]));
     const {r, g, b} = adjusted;
     const bg = `rgb(${r}, ${g}, ${b})`;
-    return `
-#panel {
+    const background = `
     background-color: ${maximized ? bg : 'transparent'};
     background-gradient-direction: ${maximized ? 'none' : 'vertical'};
     background-gradient-start: ${bg};
@@ -47,15 +46,6 @@ export function panelStyle(color, maximized = false, wallpaperSamples = []) {
     transition-duration: 260ms;
     box-shadow: ${maximized ? `inset 0 -0.5px 0 0 ${separator}` : 'none'};
     border: none;
-}
-#panel.chromabar-colors * { color: ${fg}; transition-duration: 0ms; }
-#panel.chromabar-colors .workspace-dot { background-color: ${fg}; transition-duration: 260ms; }
-#panel:overview {
-    box-shadow: none;
-    background-color: transparent;
-    background-gradient-direction: none;
-    background-gradient-start: transparent;
-    background-gradient-end: transparent;
-}
 `.trim();
+    return {background, foreground};
 }

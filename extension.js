@@ -39,10 +39,11 @@ export default class Chromabar extends Extension {
         this._wallpaperSamples = [];
         this._windows = new Set();
         this._textFades = new Set();
-        this._stylesheetText = null;
-        const [file, stream] = Gio.File.new_tmp('chromabar-XXXXXX.css');
-        stream.close(null);
-        this._stylesheet = file;
+        this._background = this._foreground = this._savedForeground = null;
+        this._createBackground();
+        this._windowColors = new WeakMap();
+        this._backgroundColor = null;
+        this._resizeActor = null;
         global.display.connectObject(
             'notify::focus-window', () => this._queueUpdate(),
             'restacked', () => this._queueUpdate(),
@@ -53,7 +54,10 @@ export default class Chromabar extends Extension {
             'map', (_manager, actor) => this._watchActor(actor),
             'destroy', () => this._queueUpdate(),
             'minimize', () => this._queueUpdate(),
-            'size-changed', () => this._queueUpdate(),
+            'size-changed', (_manager, actor) => {
+                this._resizeActor = actor;
+                this._queueUpdate();
+            },
             'switch-workspace', () => this._queueUpdate(),
             'unminimize', () => this._queueUpdate(), this);
         global.workspace_manager.connectObject('active-workspace-changed', () => this._queueUpdate(), this);
@@ -71,13 +75,16 @@ export default class Chromabar extends Extension {
         Main.overview.connectObject(
             'showing', () => {
                 this._stopTextFades();
-                Main.panel.remove_style_class_name('chromabar-colors');
+                this._savedForeground = this._foreground;
+                this._setForeground(null);
+                this._setBackground(null);
             },
             'hidden', () => {
-                Main.panel.add_style_class_name('chromabar-colors');
+                this._setBackground(this._background);
+                this._setForeground(this._savedForeground);
                 this._queueUpdate();
             }, this);
-        if (!Main.overview.visible) Main.panel.add_style_class_name('chromabar-colors');
+        Main.panel.add_style_class_name('chromabar');
         for (const actor of global.get_window_actors()) {
             this._watchWindow(actor.meta_window);
             this._watchActor(actor);
@@ -102,12 +109,13 @@ export default class Chromabar extends Extension {
         for (const object of [global.display, global.window_manager, global.workspace_manager,
             Main.layoutManager, Main.layoutManager._backgroundGroup, Main.overview, St.Settings.get()])
             object.disconnectObject(this);
-        if (this._stylesheetText)
-            St.ThemeContext.get_for_stage(global.stage).get_theme().unload_stylesheet(this._stylesheet);
-        Main.panel.remove_style_class_name('chromabar-fade');
-        Main.panel.remove_style_class_name('chromabar-colors');
-        this._stylesheet.delete(null);
-        this._stylesheet = this._stylesheetText = this._color = null;
+        this._setForeground(null);
+        this._backgroundGroup.destroy();
+        this._backgroundGroup = this._backgroundActor = null;
+        Main.panel.remove_style_class_name('chromabar');
+        this._background = this._savedForeground = this._color = null;
+        this._windowColors = this._backgroundColor = null;
+        this._resizeActor = null;
         this._wallpaperSamples = [];
     }
 
@@ -155,9 +163,14 @@ export default class Chromabar extends Extension {
             this._revision++;
             this._captureActor?.destroy();
             this._captureActor = null;
-            this._sourceWindow = this._maximizedWindow();
-            if (this._color) this._applyStyle(panelStyle(this._color,
-                Boolean(this._sourceWindow), this._wallpaperSamples));
+            const window = this._maximizedWindow();
+            if (window !== this._sourceWindow) {
+                this._sourceWindow = window;
+                // Reuse the last known color immediately, then verify it after the effect.
+                const cached = window ? this._windowColors.get(window) : this._backgroundColor;
+                this._color = cached ?? this._color;
+                if (this._color) this._applyStyle(panelStyle(this._color, Boolean(window), this._wallpaperSamples));
+            }
         }
         if (this._sampling) {
             this._updatePending = true;
@@ -297,11 +310,21 @@ export default class Chromabar extends Extension {
         }
         const revision = this._revision;
         const window = this._sourceWindow;
+        // A restore may expose the wallpaper or another maximized window.
+        // Check both clients; _watchActor requeues when the transition ends.
+        const source = window?.get_compositor_private();
+        for (const actor of [this._resizeActor, source]) {
+            if (actor && !actor.is_destroyed() &&
+                (actor.get_transition('scale-x') || actor.get_transition('scale-y'))) return;
+        }
+        this._resizeActor = null;
         const result = await (window ? this._sampleWindow(window) : this._sampleBackground());
         if (!result || revision !== this._revision) return;
         const colors = window ? result : result.colors;
-        this._wallpaperSamples = window ? [] : result.samples;
+        if (!window) this._wallpaperSamples = result.samples;
         const color = chooseColor(...colors);
+        if (window) this._windowColors.set(window, color);
+        else this._backgroundColor = color;
         this._color = color;
         this._applyStyle(panelStyle(color, Boolean(window), this._wallpaperSamples));
     }
@@ -315,27 +338,61 @@ export default class Chromabar extends Extension {
         for (const text of this._textFades) text.remove_transition('color');
     }
 
-    _applyStyle(css) {
-        if (css === this._stylesheetText) return;
+    _createBackground() {
+        // A zero-height sibling follows panelBox without reserving a second
+        // row. The panel's own allocator only positions its three status boxes.
+        const panel = Main.panel;
+        const group = new Meta.BackgroundGroup({
+            name: 'chromabar-background-group', width: 0, height: 0, reactive: false,
+        });
+        const layer = new St.Widget({name: 'chromabar-background', reactive: false, visible: false});
+        group.add_child(layer);
+        panel.get_parent().insert_child_below(group, panel);
+        this._backgroundGroup = group;
+        this._backgroundActor = layer;
+
+        const sync = () => {
+            layer.set_size(panel.width, panel.height);
+            layer.set_position(panel.x - group.x, panel.y - group.y);
+        };
+        panel.connectObject('notify::allocation', sync, group);
+        group.connect('notify::allocation', sync);
+        sync();
+        for (const key of ['visible', 'opacity', 'translation-x', 'translation-y'])
+            panel.bind_property(key, group, key, GObject.BindingFlags.SYNC_CREATE);
+    }
+
+    _setBackground(background) {
+        this._backgroundActor.set_style(background);
+        this._backgroundActor.visible = Boolean(background);
+    }
+
+    _setForeground(foreground) {
+        if (this._foreground === foreground) return;
+        // Replace both contrast classes in one style invalidation.
+        const classes = (Main.panel.get_style_class_name() ?? '').split(/\s+/)
+            .filter(name => name && name !== this._foreground);
+        if (foreground) classes.push(foreground);
+        Main.panel.set_style_class_name(classes.join(' '));
+        this._foreground = foreground;
+    }
+
+    _applyStyle({background, foreground}) {
+        if (Main.overview.visible) return;
+        if (this._foreground === foreground) {
+            if (background === this._background) return;
+            this._setBackground(background);
+            this._background = background;
+            return;
+        }
+
         const labels = [...this._panelLabels()].map(label => [label,
             this._textFades.has(label.clutter_text) ? label.clutter_text.get_color()
                 : label.get_theme_node().get_foreground_color()]);
         this._stopTextFades();
-        const theme = St.ThemeContext.get_for_stage(global.stage).get_theme();
-        const active = Main.panel.has_style_class_name('chromabar-fade');
-        // Theme reloads skip animations; retain the old rule until the class changes.
-        const next = active ? '#panel' : '#panel.chromabar-fade';
-        const previous = active ? '#panel.chromabar-fade' : '#panel';
-        const stylesheet = css.replaceAll('#panel', next) + '\n' +
-            (this._stylesheetText ?? '').replaceAll('#panel', previous);
-        this._stylesheet.replace_contents(new TextEncoder().encode(stylesheet), null, false,
-            Gio.FileCreateFlags.NONE, null);
-        if (this._stylesheetText) theme.unload_stylesheet(this._stylesheet);
-        theme.load_stylesheet(this._stylesheet);
-        if (active) Main.panel.remove_style_class_name('chromabar-fade');
-        else Main.panel.add_style_class_name('chromabar-fade');
-        this._stylesheetText = css;
-        if (Main.overview.visible) return;
+        this._setBackground(background);
+        this._background = background;
+        this._setForeground(foreground);
         for (const [label, from] of labels) {
             label.ensure_style();
             const to = label.get_theme_node().get_foreground_color();

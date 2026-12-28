@@ -60,9 +60,29 @@ export async function run(Main) {
         if (probe.clutter_text.get_color().to_string() !== originalColor)
             throw new Error('Completed fades must restore the original raw text color');
         checks.push('Completed fades restore original text properties');
+        const walk = extension._panelLabels;
+        const sameContrast = panelStyle({r: 64, g: 50, b: 80}, true);
+        extension._panelLabels = () => { throw new Error('Background-only update walked panel labels'); };
+        try {
+            extension._applyStyle(sameContrast);
+            await delay(350);
+            if (extension._backgroundActor.get_theme_node().get_background_color().red !== 64)
+                throw new Error('Background did not change with constant contrast');
+            extension._applyStyle(dark);
+        } finally {
+            extension._panelLabels = walk;
+        }
+        checks.push('Constant contrast updates only the background');
         extension._applyStyle(light);
         await delay(100);
+        const visible = color();
+        const fade = text.get_transition('color');
+        extension._applyStyle(panelStyle({r: 200, g: 210, b: 220}, true));
+        if (!fade || text.get_transition('color') !== fade)
+            throw new Error('Background-only change interrupted text fade');
+        checks.push('Background changes preserve the running text fade');
         const interrupted = color();
+        if (interrupted !== visible) throw new Error('Background change overrode the visible text fade');
         extension._applyStyle(dark);
         if (color() !== interrupted) throw new Error('Retargeting must continue from the visible color');
         await delay(400);
@@ -77,7 +97,7 @@ export async function run(Main) {
             return JSON.stringify(await sampleScreenColor(Math.floor(x + width / 2), Math.floor(y + height / 2)));
         };
         const beforeDot = await sampleDot();
-        extension._applyStyle(dark.replaceAll('rgba(255, 255, 255, 0.9)', 'rgba(0, 0, 0, 0.9)'));
+        extension._applyStyle({...dark, foreground: light.foreground});
         await delay(100);
         const middleDot = await sampleDot();
         await delay(300);
@@ -122,24 +142,26 @@ export async function run(Main) {
         queue.call(extension);
         if (extension._captureActor) throw new Error('State changes must cancel the previous source capture');
         checks.push('State changes cancel pending captures');
-        const stylesheet = extension._stylesheet;
+        const parent = Main.panel.get_parent();
+        const layer = extension._backgroundGroup;
         extension.disable();
+        if (parent.get_children().includes(layer)) throw new Error('Background group survived disable');
         label.ensure_style();
         if (text.get_transition('color') || color() !== label.get_theme_node().get_foreground_color().to_string())
             throw new Error('Disabling must cancel text fades and restore the theme foreground');
         if (probe.clutter_text.get_color().to_string() !== originalColor)
             throw new Error('Disabling during a fade must restore the original raw text color');
-        if (stylesheet.query_exists(null) || extension._updateTimeout || extension._textFades.size ||
+        if (Main.panel.has_style_class_name('chromabar') || extension._backgroundActor || extension._backgroundGroup || extension._updateTimeout || extension._textFades.size ||
             extension._windows.size || extension._captureActor || extension._sampling)
-            throw new Error('Disabling must remove its stylesheet, timeout and tracked resources');
+            throw new Error('Disabling must remove its panel styles, timeout and tracked resources');
         checks.push('Disable cancels text fade and restores theme color');
         extension._sampleColor = sample;
         extension.enable();
-        const nextStylesheet = extension._stylesheet;
+        const nextCache = extension._windowColors;
         for (const resolve of pendingSamples) resolve({r: 12, g: 34, b: 56});
         await pending;
         if (destroys !== 1) throw new Error(`Pending capture must be destroyed exactly once, got ${destroys}`);
-        if (extension._stylesheet !== nextStylesheet || extension._color !== null)
+        if (extension._windowColors !== nextCache || extension._color !== null)
             throw new Error('A sample from the previous enable must not modify the new instance');
         checks.push('Stale samples are ignored after disable and re-enable');
         return checks;
@@ -147,7 +169,7 @@ export async function run(Main) {
         settings.set_boolean('enable-animations', animations);
         extension._sampleColor = sample;
         probe.destroy();
-        if (!extension._stylesheet) extension.enable();
+        if (!extension._windowColors) extension.enable();
         extension._queueUpdate = queue;
         queue.call(extension);
     }

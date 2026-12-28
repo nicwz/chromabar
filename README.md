@@ -71,6 +71,11 @@ idle polling. Background, text and workspace indicators retain their 260 ms fade
 Samples use the main client surface, excluding separate dialogs and compositor
 dimming. Menus painted into the application's own buffer remain part of its content.
 
+During maximize and restore, Chromabar reuses the last sampled color for the
+window or wallpaper and verifies it once the scale transition finishes. The
+background is painted below the panel so a color change with the same text
+contrast leaves panel controls and their active fades alone.
+
 Live/video wallpaper tracking is outside this extension's scope. Native runtime
 checks have been run on GNOME 51; GNOME 49/50 have not been runtime-tested.
 
@@ -91,6 +96,12 @@ a disposable GNOME session; `tests/windows.js` opens the colored window fixtures
 colors, content changes behind an overlapping window, and bounded updates during
 continuous redraws. The fixtures expose `dark` and `light` application actions
 taking a CSS color string for these checks.
+
+`tests/maximize.js` counts captures and panel label walks over five maximize
+and restore cycles in GNOME Shell 51. Run its `run(Main)` with the fixtures
+open and animations enabled. To compare with an earlier checkout, use the
+same test module and wallpaper in both sessions. Check that all five maximizes
+were animated before comparing counts. These counters do not measure FPS.
 
 Workspace backgrounds sliding beneath stationary panel controls are researched
 in [the workspace transition note](docs/workspace-transitions-research.md).

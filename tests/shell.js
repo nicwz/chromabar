@@ -20,13 +20,13 @@ export async function run(Main) {
                 return GLib.SOURCE_REMOVE;
             }
             if (elapsed > 2000) {
-                reject(new Error(`${label}: ${extension._stylesheetText}`));
+                reject(new Error(`${label}: ${extension._background}`));
                 return GLib.SOURCE_REMOVE;
             }
             return GLib.SOURCE_CONTINUE;
         });
     });
-    const css = text => extension._stylesheetText?.includes(text);
+    const css = text => extension._background?.includes(text);
     const screenColor = async () => {
         await new Promise(resolve => GLib.timeout_add(GLib.PRIORITY_DEFAULT, 150, () => {
             resolve();

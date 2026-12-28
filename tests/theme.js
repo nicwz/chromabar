@@ -52,6 +52,6 @@ export async function run(Main) {
         if (saved === null) settings.reset('color-scheme');
         else settings.set_value('color-scheme', saved);
         extension._queueUpdate = queue;
-        if (!extension._stylesheet) extension.enable();
+        if (!extension._windowColors) extension.enable();
     }
 }
