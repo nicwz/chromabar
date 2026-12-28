@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.1.0 — Unreleased
+
+### Added
+
+- Adaptive wallpaper tinting: clearly varied wallpaper tops use a 20% average wallpaper tint over a light or dark neutral base. Calm wallpapers keep their full-color treatment and the existing fade to transparency.
+
+### Changed
+
+- Reuse cached colors during maximize and restore, then sample after the resize animation finishes.
+- Update the panel background independently of panel controls, preserving active text fades when foreground contrast stays the same. Thanks to [JLex11's contribution in PR #1](https://github.com/pakovm-git/chromabar/pull/1).
+
+### Fixed
+
+- Restore the 260 ms background fade when entering and leaving Overview, respecting reduced motion.
+- Preserve the wallpaper tint analysis while sampling maximized windows so restoring a window does not briefly show an untinted panel.
+
+This backward-compatible feature release follows [Semantic Versioning](https://semver.org/). Native runtime checks cover GNOME Shell 51.2 / Wayland; GNOME 49/50 have not been runtime-tested.
+
 ## 2.0.0 — 2026-12-27
 
 - Floating windows and compositor dimming no longer affect panel colors.

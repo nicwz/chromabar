@@ -11,7 +11,8 @@ turns solid to blend with it, while a subtle separator keeps the top bar distinc
 
 For **GNOME 49–51 on Wayland**. No appearance settings—just enable it.
 
-Stable release: **2.0.0**. See [the changelog](CHANGELOG.md) for what changed.
+Next release: **2.1.0**. Versions follow [Semantic Versioning](https://semver.org/).
+See [the changelog](CHANGELOG.md) for what changed.
 
 ## How it behaves
 
@@ -39,8 +40,8 @@ gnome-extensions install --force chromabar@pakovm-git.shell-extension.zip
 
 Log out and back in, then enable **Chromabar** in Extensions. Disable the
 original **Panel Color Matcher** if it is installed.
-Also disable **Chromabar Experimental** and **Chromabar Workspace Prototype**
-when using the stable release.
+Also disable experimental Chromabar copies, including **Chromebar Wallpaer Tint
+PR#1 Test**, when using the stable release.
 
 Chromabar has its own UUID and does not overwrite the original.
 Other extensions that style or blur the panel may affect the result.
@@ -57,8 +58,8 @@ eight logical pixels below it. The grid averages small regions to ignore fine
 detail. When at least a third of its cells are more than 90 RGB units from the
 strip average, the panel uses that average as a 20% tint over `#f0f0f0` for light
 strips or `#000000` for dark strips. A single vivid color, small outliers and
-moderate variation keep the full-color treatment. This conservative cutoff is
-experimental and needs calibration against more wallpapers before release.
+moderate variation keep the full-color treatment. The cutoff is conservative;
+wallpapers with unusual color distributions can still produce imperfect matches.
 Neutral tint replaces the 5% adjustment; it is not an extra transparency layer.
 Text follows the resulting light or dark panel color. The fade still exposes
 wallpaper behind the text, so this is not a contrast guarantee. Maximized-window
