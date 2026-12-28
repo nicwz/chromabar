@@ -23,9 +23,9 @@ export async function run(Main) {
     let wallpaper;
     const checkColor = async (label, maximized) => {
         const expected = panelStyle(maximized ? {r: 20, g: 40, b: 60} : wallpaper, maximized);
-        if (extension._stylesheetText !== expected)
+        if (extension._background !== expected.background || extension._foreground !== expected.foreground)
             throw new Error(`${label}: got ${JSON.stringify(extension._color)}, expected ${JSON.stringify(maximized ? {r: 20, g: 40, b: 60} : wallpaper)}`);
-        const node = Main.panel.get_theme_node();
+        const node = extension._backgroundActor.get_theme_node();
         if (maximized && node.get_background_color().alpha !== 255)
             throw new Error(`${label}: GNOME renders the solid panel transparent`);
         const [, start, end] = node.get_background_gradient();
@@ -34,8 +34,16 @@ export async function run(Main) {
         return label;
     };
     const workspace = dark.get_workspace();
+    const wasMaximized = light.maximized_horizontally && light.maximized_vertically;
     const wasMinimized = light.minimized;
     const checks = [];
+    const sampleWindow = extension._sampleWindow;
+    let duringResize = 0;
+    extension._sampleWindow = function (window) {
+        if ([dark, light].some(client => Main.wm._resizing?.has(client.get_compositor_private())))
+            duringResize++;
+        return sampleWindow.call(this, window);
+    };
     try {
         Main.overview.hide();
         light.minimize();
@@ -50,7 +58,7 @@ export async function run(Main) {
         await delay(150);
         dark.maximize();
         await delay(30);
-        if (!extension._stylesheetText?.includes('background-gradient-direction: none'))
+        if (!extension._background?.includes('background-gradient-direction: none'))
             throw new Error('Maximize must make the panel solid immediately');
         await delay(120);
         const color = JSON.stringify(extension._color);
@@ -60,12 +68,25 @@ export async function run(Main) {
         checks.push(await checkColor('Maximize with animations', true));
         dark.unmaximize();
         await delay(30);
-        if (!extension._stylesheetText?.includes('background-gradient-direction: vertical'))
+        if (!extension._background?.includes('background-gradient-direction: vertical'))
             throw new Error('Unmaximize must restore the gradient immediately');
         await delay(670);
         checks.push(await checkColor('Unmaximize with animations', false));
         dark.maximize();
         await delay(700);
+        checks.push(await checkColor('Repeat maximize', true));
+        if (duringResize) throw new Error('Window sampled during the maximize effect');
+        light.unminimize();
+        light.maximize();
+        light.activate(global.get_current_time());
+        await delay(700);
+        light.unmaximize();
+        await delay(700);
+        checks.push(await checkColor('Restore over another maximized window', true));
+        if (duringResize) throw new Error('Sampled the underlying window during restore');
+        light.minimize();
+        dark.activate(global.get_current_time());
+        await delay(500);
         const empty = global.workspace_manager.append_new_workspace(false, global.get_current_time());
         empty.activate(global.get_current_time());
         await delay(700);
@@ -80,8 +101,11 @@ export async function run(Main) {
         checks.push(await checkColor('Return from Overview', true));
         return checks;
     } finally {
+        extension._sampleWindow = sampleWindow;
         Main.overview.hide();
         workspace.activate(global.get_current_time());
+        if (wasMaximized) light.maximize();
+        else light.unmaximize();
         if (!wasMinimized) light.unminimize();
     }
 }

@@ -31,11 +31,11 @@ export async function run(Main) {
             settings.set_string('picture-options', 'wallpaper');
             settings.set_string('picture-uri', file.get_uri());
             settings.set_string('picture-uri-dark', file.get_uri());
-            const expected = panelStyle(color);
+            const expected = panelStyle(color).background;
             const start = GLib.get_monotonic_time();
-            while (extension._stylesheetText !== expected && GLib.get_monotonic_time() - start < 3_000_000)
+            while (extension._background !== expected && GLib.get_monotonic_time() - start < 3_000_000)
                 await delay(50);
-            if (extension._stylesheetText !== expected)
+            if (extension._background !== expected)
                 throw new Error(`Wallpaper change did not refresh automatically: ${JSON.stringify(extension._color)}`);
             if (global.display.focus_window !== focus || Main.overview.visible || extension._hasMaximizedWindow())
                 throw new Error('Wallpaper refresh must not need a focus, Overview or maximization change');
