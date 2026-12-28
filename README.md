@@ -1,5 +1,9 @@
 # Chromabar
 
+[![GNOME Extensions Downloads](https://img.shields.io/gnome-extensions/dt/chromabar@pakovm-git?style=flat&logo=gnome&logoColor=white&color=3f86e3)](https://extensions.gnome.org/extension/12528/chromabar/)
+[![GitHub License](https://img.shields.io/github/license/pakovm-git/chromabar?style=flat&logo=gplv3&logoColor=white&color=50fa7b)](https://github.com/pakovm-git/chromabar/blob/master/COPYING)
+[![Stars](https://img.shields.io/github/stars/pakovm-git/chromabar?style=flat&logo=github&logoColor=white&color=f1fa8c)](https://github.com/pakovm-git/chromabar/stargazers)
+
 **Opinionated style for GNOME’s top bar.**
 
 Draws its colors from its surroundings and fades into transparency, giving your
@@ -11,7 +15,7 @@ turns solid to blend with it, while a subtle separator keeps the top bar distinc
 
 For **GNOME 49–51 on Wayland**. No appearance settings—just enable it.
 
-Next release: **2.1.0**. Versions follow [Semantic Versioning](https://semver.org/).
+Stable release: **2.1.0**. Versions follow [Semantic Versioning](https://semver.org/).
 See [the changelog](CHANGELOG.md) for what changed.
 
 ## How it behaves
@@ -30,6 +34,9 @@ See [the changelog](CHANGELOG.md) for what changed.
   request a refresh after the theme transition finishes.
 
 ## Install
+
+Install from [GNOME Extensions](https://extensions.gnome.org/extension/12528/chromabar/),
+or use the GitHub release ZIP below.
 
 Download `chromabar@pakovm-git.shell-extension.zip` from the
 [latest release](https://github.com/pakovm-git/chromabar/releases/latest), then run:
