@@ -1,9 +1,9 @@
-#panel.chromabar-dark:not(.transparent-top-bar--transparent) * {
+#panel.chromabar-dark * {
     color: rgba(0, 0, 0, 0.9);
     transition-duration: 0ms;
 }
 
-#panel.chromabar-light:not(.transparent-top-bar--transparent) * {
+#panel.chromabar-light * {
     color: rgba(255, 255, 255, 0.9);
     transition-duration: 0ms;
 }
