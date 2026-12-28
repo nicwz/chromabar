@@ -18,7 +18,8 @@ export async function run(Main) {
     }));
     const recolor = color => actions.activate_action('dark', new GLib.Variant('s', color));
     const expect = (color, label, maximized = true) => {
-        if (extension._stylesheetText !== panelStyle(color, maximized))
+        const expected = panelStyle(color, maximized);
+        if (extension._background !== expected.background || extension._foreground !== expected.foreground)
             throw new Error(`${label}: got ${JSON.stringify(extension._color)}, expected ${JSON.stringify(color)}`);
         checks.push(label);
     };

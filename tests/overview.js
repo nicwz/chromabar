@@ -47,7 +47,7 @@ export async function run(Main) {
                 if (actual !== expected[index][1])
                     throw new Error(`${name} Overview ${kind}: expected theme color ${expected[index][1]}, got ${actual}`);
             }
-            if (Main.panel.get_theme_node().get_background_color().alpha !== 0)
+            if (extension._backgroundActor.visible || Main.panel.get_theme_node().get_background_color().alpha !== 0)
                 throw new Error('Overview panel must stay transparent');
             checks.push(`${name} Overview foreground and transparency`);
             Main.overview.hide();
@@ -56,7 +56,7 @@ export async function run(Main) {
         return checks;
     } finally {
         Main.overview.hide();
-        if (!extension._stylesheet) extension.enable();
+        if (!extension._windowColors) extension.enable();
         if (loaded) theme.unload_stylesheet(file);
         file.delete(null);
     }
