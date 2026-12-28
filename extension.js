@@ -2,6 +2,7 @@
 
 import Clutter from 'gi://Clutter';
 import Cogl from 'gi://Cogl';
+import GdkPixbuf from 'gi://GdkPixbuf';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
@@ -35,6 +36,7 @@ export default class Chromabar extends Extension {
         this._sourceWindow = null;
         this._captureActor = null;
         this._color = null;
+        this._wallpaperSamples = [];
         this._windows = new Set();
         this._textFades = new Set();
         this._stylesheetText = null;
@@ -106,6 +108,7 @@ export default class Chromabar extends Extension {
         Main.panel.remove_style_class_name('chromabar-colors');
         this._stylesheet.delete(null);
         this._stylesheet = this._stylesheetText = this._color = null;
+        this._wallpaperSamples = [];
     }
 
     _watchWindow(window) {
@@ -153,7 +156,8 @@ export default class Chromabar extends Extension {
             this._captureActor?.destroy();
             this._captureActor = null;
             this._sourceWindow = this._maximizedWindow();
-            if (this._color) this._applyStyle(panelStyle(this._color, Boolean(this._sourceWindow)));
+            if (this._color) this._applyStyle(panelStyle(this._color,
+                Boolean(this._sourceWindow), this._wallpaperSamples));
         }
         if (this._sampling) {
             this._updatePending = true;
@@ -217,10 +221,38 @@ export default class Chromabar extends Extension {
             vignette: source.content.vignette, vignette_sharpness: source.content.vignette_sharpness});
         background.set_size(monitor.width, monitor.height);
         return this._sampleActor(background, [0.25, 0.75].map(fraction =>
-            Math.floor(monitor.width * fraction)), Main.panel.height + 3);
+            Math.floor(monitor.width * fraction)), Main.panel.height + 3, true);
     }
 
-    async _sampleActor(source, xs, y) {
+    async _sampleWallpaper(texture, scale, xs, y) {
+        const monitor = Main.layoutManager.primaryMonitor;
+        const stream = Gio.MemoryOutputStream.new_resizable();
+        try {
+            const strip = await Shell.Screenshot.composite_to_stream(texture, 2 * scale, 2 * scale,
+                monitor.width * scale, Math.min(monitor.height, Main.panel.height + 8) * scale,
+                1, null, 0, 0, 1, stream);
+            const pixels = strip.get_pixels();
+            const colors = xs.map(x => {
+                const offset = y * scale * strip.rowstride + x * scale * strip.n_channels;
+                return {r: pixels[offset], g: pixels[offset + 1], b: pixels[offset + 2]};
+            });
+            // Average small regions so fine detail cannot dominate the wallpaper decision.
+            const grid = strip.scale_simple(48, 4, GdkPixbuf.InterpType.BILINEAR);
+            const averaged = grid.get_pixels();
+            const samples = [];
+            for (let row = 0; row < grid.height; row++) {
+                for (let column = 0; column < grid.width; column++) {
+                    const offset = row * grid.rowstride + column * grid.n_channels;
+                    samples.push({r: averaged[offset], g: averaged[offset + 1], b: averaged[offset + 2]});
+                }
+            }
+            return {colors, samples};
+        } finally {
+            stream.close(null);
+        }
+    }
+
+    async _sampleActor(source, xs, y, sampleWallpaper = false) {
         const monitor = Main.layoutManager.primaryMonitor;
         // A parent in the stage color space also converts wide-gamut source pixels.
         const actor = new Clutter.Actor({width: source.width, height: source.height,
@@ -247,6 +279,7 @@ export default class Chromabar extends Extension {
             if (!texture) return null;
             const scale = Math.ceil(actor.get_resource_scale());
             // Clutter's offscreen target adds two logical pixels before the content.
+            if (sampleWallpaper) return await this._sampleWallpaper(texture, scale, xs, y);
             return await Promise.all(xs.map(x => this._sampleColor(
                 (x + 2) * scale, (y + 2) * scale, texture)));
         } finally {
@@ -264,11 +297,13 @@ export default class Chromabar extends Extension {
         }
         const revision = this._revision;
         const window = this._sourceWindow;
-        const colors = await (window ? this._sampleWindow(window) : this._sampleBackground());
-        if (!colors || revision !== this._revision) return;
+        const result = await (window ? this._sampleWindow(window) : this._sampleBackground());
+        if (!result || revision !== this._revision) return;
+        const colors = window ? result : result.colors;
+        this._wallpaperSamples = window ? [] : result.samples;
         const color = chooseColor(...colors);
         this._color = color;
-        this._applyStyle(panelStyle(color, Boolean(window)));
+        this._applyStyle(panelStyle(color, Boolean(window), this._wallpaperSamples));
     }
 
     *_panelLabels(actor = Main.panel) {

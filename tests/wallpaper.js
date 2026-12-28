@@ -16,30 +16,57 @@ export async function run(Main) {
     }));
     const files = [];
     const checks = [];
+    const dark = {r: 20, g: 40, b: 60};
+    const light = {r: 220, g: 230, b: 240};
+    const busyDark = [{r: 180, g: 20, b: 20}, {r: 20, g: 20, b: 180}];
+    const busyLight = [{r: 255, g: 255, b: 255}, {r: 0, g: 255, b: 255}, {r: 255, g: 255, b: 0}];
+    const fixtures = [
+        {name: 'Calm dark wallpaper', colors: [dark], start: '19, 38, 57'},
+        {name: 'Calm light wallpaper', colors: [light], start: '222, 231, 241'},
+        {name: 'Vivid single color stays full color', colors: [{r: 255, g: 0, b: 0}], start: '242, 0, 0'},
+        {name: 'Busy dark strip uses black plus 20% average tint', colors: busyDark, start: '20, 4, 20'},
+        {name: 'Busy light strip uses light base plus 20% average tint', colors: busyLight, start: '226, 243, 226'},
+        {name: 'Brightness variation triggers fallback without hue variation',
+            colors: [{r: 0, g: 0, b: 0}, {r: 240, g: 240, b: 240}], start: '24, 24, 24'},
+        {name: 'Busy content below the top strip is ignored', colors: [dark], lower: busyLight, start: '19, 38, 57'},
+    ];
     try {
         Main.overview.hide();
         for (const window of windows) window.minimize();
         await delay(700);
         const focus = global.display.focus_window;
-        for (const color of [{r: 20, g: 40, b: 60}, {r: 220, g: 230, b: 240}]) {
+        for (const fixture of fixtures) {
             const [file, stream] = Gio.File.new_tmp('chromabar-wallpaper-test-XXXXXX.png');
             stream.close(null);
             files.push(file);
-            const pixbuf = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, false, 8, 16, 16);
-            pixbuf.fill(color.r * 0x1000000 + color.g * 0x10000 + color.b * 0x100 + 255);
+            const pixbuf = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, false, 8, 192, 108);
+            for (const [colors, y] of [[fixture.colors, 0], [fixture.lower ?? fixture.colors, 16]]) {
+                colors.forEach((color, i) => pixbuf.new_subpixbuf(i * 192 / colors.length, y,
+                    192 / colors.length, y ? 92 : 16).fill(
+                    color.r * 0x1000000 + color.g * 0x10000 + color.b * 0x100 + 255));
+            }
             pixbuf.savev(file.get_path(), 'png', [], []);
-            settings.set_string('picture-options', 'wallpaper');
+            settings.set_string('picture-options', 'stretched');
             settings.set_string('picture-uri', file.get_uri());
             settings.set_string('picture-uri-dark', file.get_uri());
-            const expected = panelStyle(color);
+            const expected = `background-gradient-start: rgb(${fixture.start})`;
             const start = GLib.get_monotonic_time();
-            while (extension._stylesheetText !== expected && GLib.get_monotonic_time() - start < 3_000_000)
+            while (!extension._stylesheetText?.includes(expected) && GLib.get_monotonic_time() - start < 3_000_000)
                 await delay(50);
-            if (extension._stylesheetText !== expected)
-                throw new Error(`Wallpaper change did not refresh automatically: ${JSON.stringify(extension._color)}`);
+            if (!extension._stylesheetText?.includes(expected))
+                throw new Error(`${fixture.name}: expected ${expected}, got ${extension._stylesheetText}`);
+            await delay(300);
+            const [, gradientStart, gradientEnd] = Main.panel.get_theme_node().get_background_gradient();
+            if (gradientStart.alpha !== 255 || gradientEnd.alpha !== 0 ||
+                !extension._stylesheetText.includes('background-gradient-direction: vertical'))
+                throw new Error(`${fixture.name}: the fade to transparency must remain intact`);
+            if (extension._wallpaperSamples.length !== 192)
+                throw new Error('Wallpaper analysis must cover the full 48 by 4 grid');
+            if (fixture.colors.length === 1 && extension._stylesheetText !== panelStyle(fixture.colors[0]))
+                throw new Error('Calm wallpapers must retain their existing full-color styling');
             if (global.display.focus_window !== focus || Main.overview.visible || extension._hasMaximizedWindow())
                 throw new Error('Wallpaper refresh must not need a focus, Overview or maximization change');
-            checks.push(`Automatic wallpaper refresh: rgb(${color.r}, ${color.g}, ${color.b})`);
+            checks.push(fixture.name);
         }
         return checks;
     } finally {

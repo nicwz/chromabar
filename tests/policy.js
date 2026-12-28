@@ -1,4 +1,4 @@
-import {chooseColor, panelStyle, topmostMaximized} from '../policy.js';
+import {chooseColor, panelStyle, topmostMaximized, wallpaperTint} from '../policy.js';
 
 function assert(condition, message) {
     if (!condition) throw new Error(message);
@@ -65,4 +65,36 @@ for (const maximized of [false, true])
 assert(darkGradient.split('}')[0].includes('box-shadow: none'), 'Desktop gradient has no separator');
 assert(panelStyle(dark, true).split('#panel:overview')[1].includes('box-shadow: none'),
     'Overview hides the separator');
-print('Window selection, fixed desktop gradient and maximized solid panel passed');
+
+const repeat = color => Array(48).fill(color);
+assert(wallpaperTint([]) === null, 'Missing strip samples keep the existing full-color treatment');
+for (const color of [dark, light, {r: 255, g: 0, b: 0}]) {
+    assert(wallpaperTint(repeat(color)) === null, 'A uniform wallpaper is calm regardless of saturation');
+    assert(panelStyle(color, false, repeat(color)) === panelStyle(color), 'Calm wallpaper styling stays unchanged');
+}
+const subtleGradient = Array.from({length: 48}, (_, i) => ({r: 40 + i, g: 70 + i, b: 110 + i}));
+assert(wallpaperTint(subtleGradient) === null, 'Subtle gradients keep full color');
+assert(wallpaperTint([...repeat(dark).slice(1), light]) === null, 'A tiny bright detail must not trigger the fallback');
+const borderline = Array.from({length: 48}, (_, i) => i < 24
+    ? {r: 40, g: 40, b: 40} : {r: 130, g: 130, b: 130});
+assert(wallpaperTint(borderline) === null, 'Moderate variation conservatively keeps full color');
+
+const busyDark = Array.from({length: 48}, (_, i) => i < 24
+    ? {r: 180, g: 20, b: 20} : {r: 20, g: 20, b: 180});
+assert(JSON.stringify(wallpaperTint(busyDark)) === JSON.stringify({r: 20, g: 4, b: 20}),
+    'Busy dark strips use exactly 20% of the whole-strip average over black');
+const busyLight = Array.from({length: 48}, (_, i) => [
+    {r: 255, g: 255, b: 255}, {r: 0, g: 255, b: 255}, {r: 255, g: 255, b: 0},
+][i % 3]);
+assert(JSON.stringify(wallpaperTint(busyLight)) === JSON.stringify({r: 226, g: 243, b: 226}),
+    'Busy light strips use exactly 20% of the whole-strip average over #f0f0f0');
+const blackAndWhite = Array.from({length: 48}, (_, i) => ({r: i % 2 * 255, g: i % 2 * 255, b: i % 2 * 255}));
+assert(wallpaperTint(blackAndWhite) !== null, 'Large brightness differences count without hue differences');
+const neutral = panelStyle(light, false, busyDark);
+assert(neutral.includes('background-gradient-start: rgb(20, 4, 20)'), 'Fallback replaces the old 5% adjustment');
+assert(neutral.includes('background-gradient-end: rgba(20, 4, 20, 0)'), 'Fallback preserves the fade to transparency');
+assert(neutral.includes('rgba(255, 255, 255, 0.9)'), 'Fallback text follows the base rather than the old selected point');
+assert(panelStyle(dark, false, busyLight).includes('rgba(0, 0, 0, 0.9)'), 'Light fallback uses dark text');
+assert(panelStyle(dark, true, busyLight) === panelStyle(dark, true), 'Wallpaper variation cannot change a maximized panel');
+assert(neutral.includes('transition-duration: 260ms'), 'Fallback keeps existing transition timing');
+print('Window selection, adaptive wallpaper fade and maximized solid panel passed');

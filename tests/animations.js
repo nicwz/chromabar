@@ -22,7 +22,8 @@ export async function run(Main) {
     };
     let wallpaper;
     const checkColor = async (label, maximized) => {
-        const expected = panelStyle(maximized ? {r: 20, g: 40, b: 60} : wallpaper, maximized);
+        const expected = panelStyle(maximized ? {r: 20, g: 40, b: 60} : wallpaper,
+            maximized, extension._wallpaperSamples);
         if (extension._stylesheetText !== expected)
             throw new Error(`${label}: got ${JSON.stringify(extension._color)}, expected ${JSON.stringify(maximized ? {r: 20, g: 40, b: 60} : wallpaper)}`);
         const node = Main.panel.get_theme_node();

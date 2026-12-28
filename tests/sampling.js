@@ -18,7 +18,7 @@ export async function run(Main) {
     }));
     const recolor = color => actions.activate_action('dark', new GLib.Variant('s', color));
     const expect = (color, label, maximized = true) => {
-        if (extension._stylesheetText !== panelStyle(color, maximized))
+        if (extension._stylesheetText !== panelStyle(color, maximized, extension._wallpaperSamples))
             throw new Error(`${label}: got ${JSON.stringify(extension._color)}, expected ${JSON.stringify(color)}`);
         checks.push(label);
     };
@@ -96,10 +96,14 @@ export async function run(Main) {
             sampleScreenColor(monitor.x + Math.floor(monitor.width * fraction),
                 monitor.y + Main.panel.height + 3))));
         expect(wallpaper, 'Offscreen wallpaper matches the unobstructed desktop', false);
+        const wallpaperSamples = JSON.stringify(extension._wallpaperSamples);
         light.unminimize();
         light.activate(global.get_current_time());
         await delay(700);
         expect(wallpaper, 'Floating window cannot contaminate wallpaper matching', false);
+        if (JSON.stringify(extension._wallpaperSamples) !== wallpaperSamples)
+            throw new Error('Floating windows must not contaminate the wallpaper analysis grid');
+        checks.push('Floating window cannot contaminate top-strip analysis');
         return checks;
     } finally {
         if (timer) GLib.source_remove(timer);

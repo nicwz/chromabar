@@ -16,7 +16,9 @@ Stable release: **2.0.0**. See [the changelog](CHANGELOG.md) for what changed.
 ## How it behaves
 
 - On the desktop, the panel fades from a wallpaper-matched color to transparency,
-  with a 5% lightening or darkening to improve text contrast.
+  with a 5% lightening or darkening on calm wallpapers. Clearly varied wallpaper
+  tops use an 80% neutral base and 20% average wallpaper tint instead. The fade
+  stays the same in both cases.
 - Fully maximized windows make the primary monitor's panel solid. Only windows
   on the current workspace and panel monitor count; minimized, fullscreen and
   half-tiled windows do not.
@@ -49,7 +51,18 @@ Chromabar samples the topmost fully maximized normal window directly, at 25%
 and 75% of the monitor width just below the panel. Floating windows cannot
 contribute their pixels, even when they cover both sample points. With no
 maximized window, it captures GNOME's rendered wallpaper independently of
-covering windows. The original color-selection and light/dark text logic remain.
+covering windows. Calm wallpapers retain the original two-point color selection.
+For wallpaper only, a 48 by 4 grid covers the full width behind the panel and
+eight logical pixels below it. The grid averages small regions to ignore fine
+detail. When at least a third of its cells are more than 90 RGB units from the
+strip average, the panel uses that average as a 20% tint over `#f0f0f0` for light
+strips or `#000000` for dark strips. A single vivid color, small outliers and
+moderate variation keep the full-color treatment. This conservative cutoff is
+experimental and needs calibration against more wallpapers before release.
+Neutral tint replaces the 5% adjustment; it is not an extra transparency layer.
+Text follows the resulting light or dark panel color. The fade still exposes
+wallpaper behind the text, so this is not a contrast guarantee. Maximized-window
+sampling and Overview behavior are unchanged.
 
 The selected window's redraws refresh its color at most ten times per second,
 including changes inside an application without a focus or window-state change.
