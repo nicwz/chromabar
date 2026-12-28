@@ -1,19 +1,19 @@
-#panel.chromabar-dark * {
+#panel.chromabar-dark:not(.transparent-top-bar--transparent) * {
     color: rgba(0, 0, 0, 0.9);
     transition-duration: 0ms;
 }
 
-#panel.chromabar-light * {
+#panel.chromabar-light:not(.transparent-top-bar--transparent) * {
     color: rgba(255, 255, 255, 0.9);
     transition-duration: 0ms;
 }
 
-#panel.chromabar-dark .workspace-dot {
+#panel.chromabar-dark:not(.transparent-top-bar--transparent) .workspace-dot {
     background-color: rgba(0, 0, 0, 0.9);
     transition-duration: 260ms;
 }
 
-#panel.chromabar-light .workspace-dot {
+#panel.chromabar-light:not(.transparent-top-bar--transparent) .workspace-dot {
     background-color: rgba(255, 255, 255, 0.9);
     transition-duration: 260ms;
 }
